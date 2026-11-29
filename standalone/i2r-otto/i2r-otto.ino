@@ -53,7 +53,7 @@
 #include <ArduinoJson.h>
 #include "SPIFFS.h"
 #include "esp_system.h"
-#include <I2R_IoT.h>  // I2R_Time(시간), I2R_Link(값 검사 함수)
+#include <I2R_IoT.h>  // I2R_Time(시간)
 #include <OttoI2R.h>  // Otto 동작 (walkFront, rollingFront, slideFront ...)
 #include "page.h"
 
@@ -69,7 +69,7 @@
 // ===== 보드 정보 =====
 const char *BOARD_TYPE = "i2r-otto";
 const char *GROUP = "standalone";
-const char *VERSION = "standalone-0.1.0";
+const char *VERSION = "standalone-0.1.1";
 const char *WIFI_NS = "i2riot";  // Wi-Fi 저장 자리 (I2R_IoT 의 I2R_Net 과 같음)
 const unsigned long WEB_SILENT_STOP_MS = 3000;  // 화면이 이 시간 동안 말이 없으면 동작을 멈춘다
 
@@ -113,6 +113,7 @@ void eyesSetup();
 void eyesCheck();
 void eyesWake();
 void eyesStatus(const char *line1, const char *line2 = "", unsigned long holdMs = 0);
+void eyesSetIp(const char *ip);
 void clockCommand(JsonDocument &doc);
 void clockLoop();
 bool clockSynced();
@@ -175,8 +176,8 @@ bool handleCommand(const String &c, JsonDocument &doc) {
 
   if (c == "st" || c == "setTime") {  // 시간 맞추기: epoch = 현지 시각(초), tz = 시간대(초)
     JsonVariantConst epoch = doc["epoch"], tz = doc["tz"];
-    bool ok = I2R_Link::isNum(epoch) &&
-              itime.setEpoch((time_t)epoch.as<double>(), I2R_Link::isNum(tz) ? tz.as<long>() : itime.tz());
+    bool ok = epoch.is<double>() &&  // 숫자인지 (정수도 참)
+              itime.setEpoch((time_t)epoch.as<double>(), tz.is<double>() ? tz.as<long>() : itime.tz());
     wifi.publishOut(String("{\"c\":\"st\",\"ok\":") + (ok ? 1 : 0) + ",\"time\":\"" + itime.text() + "\"}");
     return true;
   }
@@ -348,8 +349,10 @@ void wifiUpdate() {
     }
     if (mdns) Serial.printf("  또는:   http://%s.local\n\n", hostName.c_str());
     eyesStatus(ip.c_str(), (hostName + ".local").c_str(), 8000);  // OLED 에 주소를 8초 보여 준다
+    eyesSetIp(ip.c_str());  // 그 뒤에도 눈 아래에 작은 글씨로 IP 를 계속 적는다
   } else if (!now && was) {
     Serial.println("[Wi-Fi] 끊김. 다시 연결합니다.");
+    eyesSetIp("");  // 끊기면 IP 를 지운다
     lastTry = millis();
   }
   was = now;

@@ -8,7 +8,7 @@ Otto I2R 로봇을 **서버 없이** 같은 공유기의 휴대폰, PC에서 조
                                                     └─ AI 대화, 라디오, 말하기는 공유기의 인터넷을 씀
 ```
 
-| 버전 | `standalone-0.1.0` |
+| 버전 | `standalone-0.1.1` |
 |---|---|
 | 보드 | Otto I2R (ESP32-S3, 16MB flash, 8MB PSRAM) |
 | 주소 | `http://otto.local` 또는 시리얼 모니터, OLED에 나온 `http://192.168.x.x` |
@@ -80,6 +80,8 @@ arduino-cli upload -p COM3 --fqbn esp32:esp32:esp32s3:FlashSize=16M,PartitionSch
 
 - USB 칩(CH340, COM 포트)으로 연결하면 위처럼 쓰고, 보드 자체 USB로 연결하면 `CDCOnBoot=cdc`를 더합니다. 시리얼이 안 보이면 이것을 바꿔 봅니다.
 - 921600 속도에서 업로드가 0%에서 멈추면 `UploadSpeed=115200`을 씁니다.
+- ESP32 보드 패키지 **4.0.0 이상**이면 ESP32-audioI2S를 **4.0.1 이상**으로 씁니다. 3.4.x 이하에서는 `'i2s_port_t' was not declared` 오류가 납니다. (보드 패키지 3.3.x는 ESP32-audioI2S 3.4.x로 됩니다)
+- I2R_IoT는 0.2.2 이상을 씁니다. (예전 펌웨어의 `I2R_Link` 오류는 0.1.1에서 고쳤습니다)
 - 처음 올리면 내 음악 저장 자리를 포맷하느라 1~2분 걸립니다.
 - 올리기 전에 로봇을 바닥에 놓고 배터리를 켭니다. 걷다가 멈추면 USB 전원이 모자란 것입니다.
 

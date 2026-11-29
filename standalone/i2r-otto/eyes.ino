@@ -80,10 +80,37 @@ void eyesDrawBigClock() {
   eyesDisplay.drawStr(xMin, y, mm);
 }
 
+// ── 눈 아래 IP 주소 ─────────────────────────────────────────
+// Wi-Fi 에 연결되면 눈 아래에 작은 글씨로 IP 주소를 적는다. (otto.local 이 안 열리는 폰에서도 이 주소로 연다)
+// loop() 가 eyesSetIp() 로 정하고, 눈 작업이 그린다. 빈 문자열이면 적지 않는다.
+char eyesIp[16] = "";
+portMUX_TYPE eyesIpMux = portMUX_INITIALIZER_UNLOCKED;
+
+void eyesSetIp(const char *ip) {
+  portENTER_CRITICAL(&eyesIpMux);
+  strlcpy(eyesIp, ip, sizeof(eyesIp));
+  portEXIT_CRITICAL(&eyesIpMux);
+  eyesNeedDraw = true;
+}
+
+// IP 를 적었으면 true. (뮤텍스를 잡은 상태에서 부른다)
+bool eyesDrawIp() {
+  char ip[16];
+  portENTER_CRITICAL(&eyesIpMux);
+  strlcpy(ip, eyesIp, sizeof(ip));
+  portEXIT_CRITICAL(&eyesIpMux);
+  if (!ip[0])
+    return false;
+  eyesDisplay.setDrawColor(1);
+  eyesDisplay.setFont(u8g2_font_5x7_tr); // 글자 높이 7, 너비 5 ("192.168.100.100" 이 75 픽셀)
+  eyesDisplay.drawStr((128 - eyesDisplay.getStrWidth(ip)) / 2, 63, ip);
+  return true;
+}
+
 // ── 깨어 있는 눈 (lcd_act.ino) ──────────────────────────────
 // 눈 하나: 굵은 테두리 + 큰 눈동자. 화면이 128x64 라서 눈 하나는 지름 약 60 (반지름 29)이 최대다.
-void eyesDrawOpenEye(int cx, int cy, int px, int py) {
-  const int outerR = 29; // 눈 바깥 반지름
+// 아래에 IP 를 적을 때는 반지름 27 로 조금 작게, 위로 올려 그린다.
+void eyesDrawOpenEye(int cx, int cy, int px, int py, int outerR) {
   const int lineW = 4;   // 테두리 굵기(픽셀)
   const int pupilR = 11; // 눈동자 반지름
 
@@ -105,8 +132,10 @@ void eyesDrawAwake() {
 
   if (xSemaphoreTake(eyesMutex, pdMS_TO_TICKS(500))) { // loop() 가 초기화하는 중이면 기다린다
     eyesDisplay.clearBuffer();
-    eyesDrawOpenEye(32, 32, eyesPupilX, eyesPupilY); // 왼쪽 눈
-    eyesDrawOpenEye(96, 32, eyesPupilX, eyesPupilY); // 오른쪽 눈
+    bool ip = eyesDrawIp();      // IP 가 있으면 맨 아래 줄(57~63)에 적고, 눈은 그 위(0~54)에 그린다
+    int cy = ip ? 27 : 32, r = ip ? 27 : 29;
+    eyesDrawOpenEye(32, cy, eyesPupilX, eyesPupilY, r); // 왼쪽 눈
+    eyesDrawOpenEye(96, cy, eyesPupilX, eyesPupilY, r); // 오른쪽 눈
     eyesDisplay.sendBuffer();
     xSemaphoreGive(eyesMutex);
   }
@@ -196,6 +225,7 @@ void eyesDrawAsleep() {
     eyesDisplay.clearBuffer();
     eyesDrawSleepingEye(32, 10); // 왼쪽 눈
     eyesDrawSleepingEye(96, 10); // 오른쪽 눈
+    eyesDrawIp();                // 잠든 눈은 아래쪽이 비어 있어 그대로 적는다
     eyesDisplay.sendBuffer();
     xSemaphoreGive(eyesMutex);
   }
