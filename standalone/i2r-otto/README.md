@@ -8,7 +8,7 @@ Otto I2R 로봇을 **서버 없이** 같은 공유기의 휴대폰, PC에서 조
                                                     └─ AI 대화, 라디오, 말하기는 공유기의 인터넷을 씀
 ```
 
-| 버전 | `standalone-0.1.1` |
+| 버전 | `standalone-0.1.2` |
 |---|---|
 | 보드 | Otto I2R (ESP32-S3, 16MB flash, 8MB PSRAM) |
 | 주소 | `http://otto.local` 또는 시리얼 모니터, OLED에 나온 `http://192.168.x.x` |
@@ -37,17 +37,21 @@ Otto I2R 로봇을 **서버 없이** 같은 공유기의 휴대폰, PC에서 조
 
 ## 2. Wi-Fi 넣기
 
-둘 중 하나입니다. 저장 자리는 I2R_IoT와 같은 NVS `i2riot`이라, 나중에 ② local, ③ aws 펌웨어로 바꿔도 Wi-Fi가 이어집니다.
+셋 중 하나입니다. 저장 자리는 I2R_IoT와 같은 NVS `i2riot`이라, 나중에 ② local, ③ aws 펌웨어로 바꿔도 Wi-Fi가 이어집니다.
 
 1. **USB**: i2r.link → 연결 → COM 포트에서 Wi-Fi 이름, 비밀번호를 보냅니다. (Email, Broker 칸은 쓰지 않음)
    시리얼 모니터(115200, 새 줄)에 한 줄을 넣어도 됩니다: `{"c":"si","ssid":"공유기","password":"비밀번호"}`
-2. **개발용**: `secrets.example.h`를 `secrets.h`로 복사해 적습니다 (GitHub에 올라가지 않음).
+2. **블루투스**: Wi-Fi 정보가 없으면(처음 켤 때, 또는 **SW3를 짧게** 눌러 지운 뒤) OLED에 `블루투스 대기 i2r-otto-XXXX`가 나옵니다.
+   i2r.link 펌웨어 화면에서 SSID, PW를 넣고 **[설정만 다시 보내기 (블루투스)]** → 로봇 이름을 고릅니다. 저장되면 다시 시작해 Wi-Fi에 붙고, 블루투스는 꺼집니다.
+   PC Chrome·Edge, 안드로이드 Chrome에서만 됩니다 (아이폰은 Web Bluetooth가 없음).
+3. **개발용**: `secrets.example.h`를 `secrets.h`로 복사해 적습니다 (GitHub에 올라가지 않음).
 
 ## 3. 소스
 
 | 파일 | 내용 |
 |---|---|
 | `i2r-otto.ino` | Wi-Fi, 웹서버, 명령 나누기, setup/loop |
+| `ble.ino` | Wi-Fi 정보가 없을 때 블루투스로 받기 (보드 패키지 3.x, 4.x 둘 다) |
 | `page.h` | 웹 화면 (HTML, JavaScript 한 파일) |
 | `motion.h` | Otto 동작과 보정 (OttoI2R 라이브러리) |
 | `chat.ino` `radio.ino` `speak.ino` `music.ino` `light.ino` `eyes.ino` `clock.ino` `schedule.ino` `patrol.ino` | AI 대화, 라디오, 말하기, 내 음악, 조명, OLED 눈, 시계, 예약, 순찰 |
@@ -90,4 +94,4 @@ arduino-cli upload -p COM3 --fqbn esp32:esp32:esp32s3:FlashSize=16M,PartitionSch
 - 같은 공유기에 붙은 사람은 누구나 이 화면으로 로봇을 움직일 수 있습니다. 공용 Wi-Fi에서 쓰지 않습니다.
 - 같은 공유기에 Otto가 여러 대면 `otto.local` 이름이 겹칩니다. 그때는 IP 주소로 엽니다. 안드로이드는 `.local`이 안 될 수 있습니다.
 - **받아쓰기**: 브라우저는 `http://` 주소에서 마이크를 막을 수 있습니다. 막히면 화면에 나오는 안내대로 PC Chrome의 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`에 로봇 주소를 넣습니다.
-- 공장 초기화: SW3를 짧게 누르면 Wi-Fi와 API 키, 3초 이상 누르면 내 음악까지 지웁니다.
+- 공장 초기화: SW3를 짧게 누르면 Wi-Fi와 API 키, 3초 이상 누르면 내 음악까지 지웁니다. 다시 켜지면 블루투스 대기가 됩니다. 로봇 맞추기 값은 남습니다.

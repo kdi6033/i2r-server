@@ -113,6 +113,7 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}td{padding:4px 2px;bo
   <div class="row" style="margin-top:10px"><label>Gemini API 키</label><input type="password" id="keyIn" placeholder="키를 붙여 넣기" style="flex:1">
     <button class="btn" onclick="saveKey()">저장</button><button class="btn gray" onclick="delKey()">삭제</button></div>
   <div class="sub" id="keyMsg">키 상태 확인 중...</div>
+  <div class="sub" style="margin-top:6px">키가 없으면 <a href="https://github.com/kdi6033/i2r-05#-gemini-api-%ED%82%A4-%EB%B0%9C%EA%B8%89-%EB%B0%A9%EB%B2%95" target="_blank" rel="noopener" style="color:#2563eb;font-weight:600">🔑 Gemini API 키 발급 방법 보기</a> · <a href="https://youtu.be/Wy3SQuRAn4Q" target="_blank" rel="noopener" style="color:#ff0000;font-weight:600">▶ 유튜브로 보기</a></div>
 </div>
 
 <!-- 라디오 -->

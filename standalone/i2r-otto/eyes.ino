@@ -234,8 +234,9 @@ void eyesDrawAsleep() {
 // ── 부팅 상태 문구 ──────────────────────────────────────────
 // eyesStatus() 로 문구를 정하면 눈 대신 그 문구를 보여 준다. (눈 작업이 그리므로 loop() 가 막혀 있어도 갱신된다)
 // holdMs = 0 이면 다음 eyesStatus() 가 올 때까지, 아니면 그 시간 뒤에 눈으로 돌아간다.
+// line1 에 '\n' 을 넣으면 두 줄이 되어 모두 세 줄까지 보여 준다 (블루투스 대기 화면).
 portMUX_TYPE eyesMsgMux = portMUX_INITIALIZER_UNLOCKED;
-char eyesMsg1[40] = "", eyesMsg2[40] = "";
+char eyesMsg1[64] = "", eyesMsg2[64] = "";
 volatile bool eyesMsgOn = false;
 volatile bool eyesMsgDirty = false;
 volatile unsigned long eyesMsgUntil = 0; // 0 = 계속
@@ -260,19 +261,27 @@ bool eyesStatusStep() {
     return false;
   }
   if (eyesMsgDirty) {
-    char m1[40], m2[40];
+    char m1[64], m2[64];
     portENTER_CRITICAL(&eyesMsgMux);
     memcpy(m1, eyesMsg1, sizeof(m1));
     memcpy(m2, eyesMsg2, sizeof(m2));
     eyesMsgDirty = false;
     portEXIT_CRITICAL(&eyesMsgMux);
+    // 줄 나누기: m1 의 '\n' 앞뒤, 그리고 m2 (최대 3줄)
+    const char *ln[3];
+    int n = 0;
+    char *nl = strchr(m1, '\n');
+    ln[n++] = m1;
+    if (nl) { *nl = 0; ln[n++] = nl + 1; }
+    if (m2[0]) ln[n++] = m2;
+    static const int Y1[1] = {38}, Y2[2] = {26, 54}, Y3[3] = {15, 36, 57};
+    const int *ys = n == 1 ? Y1 : n == 2 ? Y2 : Y3;
     if (xSemaphoreTake(eyesMutex, pdMS_TO_TICKS(500))) {
       eyesDisplay.clearBuffer();
       eyesDisplay.setDrawColor(1);
       eyesDisplay.setFont(u8g2_font_unifont_t_korean2); // 한글 16x16 (한 줄 최대 8자)
-      eyesDisplay.drawUTF8((128 - eyesDisplay.getUTF8Width(m1)) / 2, m2[0] ? 26 : 38, m1);
-      if (m2[0])
-        eyesDisplay.drawUTF8((128 - eyesDisplay.getUTF8Width(m2)) / 2, 54, m2);
+      for (int i = 0; i < n; i++)
+        eyesDisplay.drawUTF8((128 - eyesDisplay.getUTF8Width(ln[i])) / 2, ys[i], ln[i]);
       eyesDisplay.sendBuffer();
       xSemaphoreGive(eyesMutex);
     } else {
@@ -338,6 +347,7 @@ void eyesCheck() {
   }
   xSemaphoreGive(eyesMutex);
   eyesNeedDraw = true; // 잠자는 눈은 한 번만 그리므로, 리셋됐을 때를 위해 다시 그리게 한다
+  eyesMsgDirty = true; // 글씨(블루투스 대기 등)를 보여 주는 중이면 그것도 다시 그린다 (초기화하면 화면이 지워짐)
 }
 
 // 동작 명령을 받았을 때 부른다: 자고 있었다면 깨운다.

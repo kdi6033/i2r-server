@@ -16,7 +16,9 @@
 // [Wi-Fi 설정] 두 가지 중 하나
 //   1) i2r.link 웹 → 연결 → COM 포트(USB)에서 Wi-Fi 이름, 비밀번호를 보낸다.
 //      보드가 {"c":"si",...}를 받아 SSID, 비밀번호만 저장하고 다시 시작한다. (Email, Broker 칸은 쓰지 않음)
-//   2) 개발용: secrets.example.h 를 secrets.h 로 복사해 WIFI_SSID, WIFI_PASSWORD 를 적는다. 1)로 저장한 값이 먼저다.
+//   2) 블루투스: Wi-Fi 정보가 없으면(처음, 또는 SW3 를 짧게 눌러 지운 뒤) "i2r-otto-XXXX" 로 기다린다.
+//      i2r.link 펌웨어 화면의 [설정만 다시 보내기 (블루투스)]로 같은 JSON 을 보낸다. (ble.ino)
+//   3) 개발용: secrets.example.h 를 secrets.h 로 복사해 WIFI_SSID, WIFI_PASSWORD 를 적는다. 1), 2)로 저장한 값이 먼저다.
 //   저장 자리는 I2R_IoT 와 같다 (NVS "i2riot"). 그래서 ② local, ③ aws 펌웨어로 바꿔도 Wi-Fi 가 이어진다.
 //
 // [파일 나눠 맡기]
@@ -69,7 +71,7 @@
 // ===== 보드 정보 =====
 const char *BOARD_TYPE = "i2r-otto";
 const char *GROUP = "standalone";
-const char *VERSION = "standalone-0.1.1";
+const char *VERSION = "standalone-0.1.3";
 const char *WIFI_NS = "i2riot";  // Wi-Fi 저장 자리 (I2R_IoT 의 I2R_Net 과 같음)
 const unsigned long WEB_SILENT_STOP_MS = 3000;  // 화면이 이 시간 동안 말이 없으면 동작을 멈춘다
 
@@ -117,6 +119,10 @@ void eyesSetIp(const char *ip);
 void clockCommand(JsonDocument &doc);
 void clockLoop();
 bool clockSynced();
+void bleSetup(const String &mac);  // ble.ino: Wi-Fi 정보가 없을 때 블루투스로 받기
+void bleLoop();
+bool bleActive();
+extern String bleName;
 
 // ======================================================================
 // 보드가 보내는 답과 알림 모으기
@@ -333,7 +339,10 @@ void wifiUpdate() {
   if (wifiOff) {
     if (millis() - lastTry >= 10000) {
       lastTry = millis();
-      Serial.println("[Wi-Fi] 설정이 없습니다. i2r.link → 연결 → COM 포트(USB)에서 Wi-Fi 이름과 비밀번호를 보내세요.");
+      if (bleActive())
+        Serial.printf("[Wi-Fi] 설정이 없습니다. i2r.link 펌웨어 화면에서 [설정만 다시 보내기 (블루투스)](%s) 또는 COM 포트(USB)로 Wi-Fi 이름과 비밀번호를 보내세요.\n", bleName.c_str());
+      else
+        Serial.println("[Wi-Fi] 설정이 없습니다. i2r.link → 연결 → COM 포트(USB)에서 Wi-Fi 이름과 비밀번호를 보내세요.");
     }
     return;
   }
@@ -409,6 +418,7 @@ void serialUpdate() {
 // ======================================================================
 // 공장 초기화 스위치 (SW3: GPIO41 또는 GPIO16, 누르면 LOW)
 //   짧게 누르면 Wi-Fi 설정과 API 키를 지우고, 3초 이상 누르면 내 음악(SPIFFS)까지 지운 뒤 다시 시작한다
+//   다시 시작하면 Wi-Fi 정보가 없으므로 블루투스 대기가 된다 (ble.ino). 로봇 맞추기 값은 지우지 않는다.
 // ======================================================================
 const int RESET_PIN1 = 41, RESET_PIN2 = 16;
 bool resetPressed() { return digitalRead(RESET_PIN1) == LOW || digitalRead(RESET_PIN2) == LOW; }
@@ -476,7 +486,10 @@ void setup() {
 
   if (wifiSsid.length() == 0) {
     wifiOff = true;
-    eyesStatus("와이파이 설정", "필요해요", 6000);
+    bleSetup(wifi.mac);  // 블루투스로 Wi-Fi 정보를 기다린다 (USB 로 넣어도 된다)
+    // 블루투스 대기 중에는 눈 대신 이 글씨를 계속 보여 준다 (Wi-Fi 정보를 받으면 다시 시작한다)
+    if (bleActive()) eyesStatus("블루투스 모드\nWi-Fi 설정 대기", bleName.c_str());
+    else eyesStatus("와이파이 설정", "필요해요", 6000);
   } else {
     WiFi.setSleep(false);
     WiFi.setAutoReconnect(true);
@@ -489,6 +502,7 @@ void setup() {
 void loop() {
   checkFactoryReset();
   serialUpdate();
+  bleLoop();  // 블루투스로 받은 Wi-Fi 정보 (Wi-Fi 정보가 없을 때만 켜져 있다)
   eyesCheck();
   wifiUpdate();
   server.handleClient();  // 화면의 요청
