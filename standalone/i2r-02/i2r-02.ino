@@ -12,7 +12,10 @@
 // [Wi-Fi 설정] 두 가지 중 하나
 //   1) i2r.link 웹 → 연결 → COM 포트(USB)에서 Wi-Fi 이름, 비밀번호를 보낸다 (배포 펌웨어는 이 방법).
 //      보드가 {"c":"si",...}를 받아 SSID, 비밀번호만 저장하고 다시 시작한다. Email, Broker 칸은 저장하지 않는다.
-//   2) 개발용: secrets.example.h를 secrets.h로 복사해 WIFI_SSID, WIFI_PASSWORD를 적는다. 1)로 저장한 값이 있으면 그것을 먼저 쓴다.
+//   2) 블루투스: Wi-Fi 정보가 없으면(처음 설치, 또는 공장 초기화 버튼을 짧게 눌러 지운 뒤) "i2r-02-XXXX" 로 기다린다.
+//      i2r.link 펌웨어 화면의 [설정만 다시 보내기 (블루투스)]로 같은 JSON 을 보낸다. (ble.ino)
+//   3) 개발용: secrets.example.h를 secrets.h로 복사해 WIFI_SSID, WIFI_PASSWORD를 적는다. 1), 2)로 저장한 값이 있으면 그것을 먼저 쓴다.
+//   공장 초기화 버튼: 짧게 누르면 Wi-Fi만 지우고, 3초 이상 누르면 규칙, 스케줄, 이름까지 모두 지운 뒤 다시 시작한다.
 //   저장 자리는 I2R_IoT와 같다 (NVS "i2riot"). 그래서 ② local, ③ aws 펌웨어로 바꿔도 Wi-Fi가 이어진다.
 //
 // [보드] 이 폴더는 i2r-02용이다. i2r-02, i2r-03, i2r-04 폴더의 소스는 아래 I2R_BOARD 한 줄만 다르다.
@@ -81,13 +84,18 @@ WebServer server(80);
 typedef I2R_Link L;   // 값 검사 함수(isInt, isNum, isOnOff ...)만 쓴다
 
 const char *GROUP = "standalone";            // i2r-server 그룹 (standalone, local, aws)
-const char *VERSION = "standalone-0.1.0";    // 버전에 그룹을 붙여, 같은 이름의 파일이어도 구별한다
+const char *VERSION = "standalone-0.1.1";    // 버전에 그룹을 붙여, 같은 이름의 파일이어도 구별한다
 const char *WIFI_NS = "i2riot";              // Wi-Fi 저장 자리 (I2R_IoT의 I2R_Net과 같음)
 String wifiSsid, wifiPw;                     // 실제로 쓰는 Wi-Fi (저장된 값 → 없으면 위 값)
 const char *NVS_NS = "i2rweb";      // 이 스케치의 저장 자리 (I2R_IoT, 공식 펌웨어와 겹치지 않음)
 const uint8_t MAX_RULES = 40;       // 입력 규칙, 스케줄, 센서 트리거 각각 최대 40개
 const uint32_t MAX_SEC = 86400;     // 지연, 동작 시간 최대 (초)
 const uint8_t NAME_MAX_BYTES = 60;  // 이름 하나 최대 길이 (한글 약 20자)
+
+void bleSetup(const char *board, const String &mac);  // ble.ino: Wi-Fi 정보가 없을 때 블루투스로 받기
+void bleLoop();
+bool bleActive();
+extern String bleName;
 
 String mac;       // "A0:B7:65:CD:4D:40"
 // 웹 주소 이름 → http://i2r.local
@@ -861,7 +869,10 @@ void wifiUpdate() {
   if (!wifiConfigured()) {  // 설정이 없으면 10초마다 안내만 한다 (PLC와 규칙은 계속 돈다)
     if (millis() - lastTry >= 10000) {
       lastTry = millis();
-      Serial.println("[Wi-Fi] 설정이 없습니다. i2r.link → 연결 → COM 포트(USB)에서 Wi-Fi 이름과 비밀번호를 보내세요.");
+      if (bleActive())
+        Serial.printf("[Wi-Fi] 설정이 없습니다. i2r.link 펌웨어 화면에서 [설정만 다시 보내기 (블루투스)](%s) 또는 COM 포트(USB)로 Wi-Fi 이름과 비밀번호를 보내세요.\n", bleName.c_str());
+      else
+        Serial.println("[Wi-Fi] 설정이 없습니다. i2r.link 펌웨어 화면에서 COM 포트(USB)로 Wi-Fi 이름과 비밀번호를 보내세요.");
     }
     return;
   }
@@ -889,10 +900,17 @@ void wifiUpdate() {
   }
 }
 
-// 보드 LED: Wi-Fi가 연결되면 1초에 한 번 깜박이고, 아니면 계속 켜 둔다
+// 보드 LED: Wi-Fi가 연결되면 1초에 한 번 깜박이고, 블루투스 대기면 빠르게(0.2초) 깜박이고, 아니면 계속 켜 둔다
 void updateLed() {
   static unsigned long at = 0;
   static bool on = true;
+  if (bleActive()) {
+    if (millis() - at >= 100) {
+      at = millis();
+      plc.led(on = !on);
+    }
+    return;
+  }
   if (WiFi.status() != WL_CONNECTED) {
     if (!on) plc.led(on = true);
     return;
@@ -930,6 +948,33 @@ void serialUpdate() {
   }
 }
 
+// ======================================================================
+// 공장 초기화 버튼 (I2R_PLC 의 plc.button(): i2r-04 GPIO36, i2r-02/03 GPIO34, 누르면 LOW)
+//   짧게 누르면 Wi-Fi 설정만 지우고, 3초 이상 누르면 규칙, 스케줄, 센서 트리거, 이름, 보정까지 모두 지운 뒤 다시 시작한다.
+//   다시 시작하면 Wi-Fi 정보가 없으므로 블루투스 대기가 된다 (ble.ino). 시계(시간대)는 지우지 않는다.
+// ======================================================================
+void checkFactoryReset() {
+  if (!plc.button()) return;
+  unsigned long t0 = millis();
+  while (plc.button()) delay(10);
+  unsigned long held = millis() - t0;
+  if (held < 100) return;  // 잡음
+  Preferences p;
+  if (held >= 3000) {
+    Serial.println("[초기화] 3초 이상: 규칙, 스케줄, 이름까지 모두 지웁니다");
+    p.begin(NVS_NS, false);
+    p.clear();
+    p.end();
+  }
+  p.begin(WIFI_NS, false);
+  p.clear();
+  p.end();
+  Serial.println("[초기화] Wi-Fi 설정을 지웠습니다. 다시 시작하면 블루투스로 Wi-Fi 를 기다립니다.");
+  Serial.flush();
+  delay(1000);
+  ESP.restart();
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -957,6 +1002,8 @@ void setup() {
     WiFi.setAutoReconnect(true);
     WiFi.begin(wifiSsid.c_str(), wifiPw.c_str());  // 기다리지 않는다. Wi-Fi가 없어도 PLC와 규칙은 돈다
     Serial.printf("[Wi-Fi] \"%s\" 연결 시도 중...\n", wifiSsid.c_str());
+  } else {
+    bleSetup(plc.type(), mac);  // 블루투스로 Wi-Fi 정보를 기다린다 (USB 로 넣어도 된다)
   }
 }
 
@@ -969,5 +1016,7 @@ void loop() {
   wifiUpdate();
   server.handleClient();
   serialUpdate();
+  bleLoop();            // 블루투스로 받은 Wi-Fi 정보 (Wi-Fi 정보가 없을 때만 켜져 있다)
+  checkFactoryReset();  // 공장 초기화 버튼
   updateLed();
 }

@@ -51,7 +51,7 @@
 | 명령 처리 | `handleCmd()` → `cmdSo/cmdSt/cmdBio/cmdSch/cmdBs/cmdName` | 새 명령은 `cmdXxx()`를 만들고 `handleCmd()`에 한 줄. 잘못된 값은 `setErr(res, "xxx", "bad_v")` |
 | 웹 주소 | `setupWeb()`: `GET /`, `GET /state`, `POST /cmd`, `GET /logo.png` | 새 주소보다 `POST /cmd`의 새 명령을 권함 |
 | 시간 | `timeBegin()`, `timeUpdate()` (1시간마다 NTP, 10분마다 저장) | 인터넷이 없어도 보드 시계로 계속 |
-| Wi-Fi | `loadWifi()`, `applySi()` (USB `si`: SSID, PW만 저장), `wifiUpdate()` | 비밀번호를 코드에 적지 않음 (`secrets.h`) |
+| Wi-Fi | `loadWifi()`, `applySi()` (USB·블루투스 `si`: SSID, PW만 저장), `wifiUpdate()`, `ble.ino` (Wi-Fi 정보가 없을 때만 블루투스 대기), `checkFactoryReset()` (버튼 짧게 Wi-Fi만, 3초 모두 지움) | 비밀번호를 코드에 적지 않음 (`secrets.h`) |
 | 반복 | `loop()`: `plc.update` → `timeUpdate` → `bioUpdate` → `schUpdate` → `bsUpdate` → 웹, 시리얼, LED | **`delay()`를 쓰지 않습니다.** 시간은 `millis()`로 잼 (웹이 멈춤) |
 
 I2R_PLC 함수: `plc.input(n)`, `plc.rising(n)`, `plc.falling(n)`, `plc.output(n, ON, 초)`, `plc.output(n, ON, 지연초, 동작초)`, `plc.toggle(n)`, `plc.blink(n, 켜짐ms, 꺼짐ms)`, `plc.allOff()`, `plc.onDelay(n, ms)`, `plc.offDelay(n, ms)`, `plc.count(n)`, `plc.temperature()`, `plc.humidity()`, `plc.sensorOk()`. 자세히는 https://github.com/kdi6033/I2R_PLC

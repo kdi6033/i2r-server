@@ -171,7 +171,7 @@ i2r PLC(i2r-02/03/04)가 웹서버가 되어 같은 공유기의 휴대폰, PC�
 
 | 그룹 | 폴더 | 구성 | 상태 |
 |---|---|---|---|
-| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ `standalone-0.1.0` |
+| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ `standalone-0.1.1` |
 | ② 현장 서버 | `local/` | PLC 여러 대 + i2r-05(MQTT 브로커, 백엔드, 대시보드) | 만드는 중 |
 | ③ 아마존 | `aws/` | 아마존(EC2) 개인 서버와 연결 | 만드는 중 |
 
@@ -192,7 +192,7 @@ i2r PLC(i2r-02/03/04)가 웹서버가 되어 같은 공유기의 휴대폰, PC�
    ```
 5. **업로드 전**: 릴레이에 무엇이 연결되어 있는지, 켜져도 괜찮은지 묻습니다. 저장된 스케줄이 켜자마자 출력을 켤 수 있습니다.
 6. **Wi-Fi**: 사용자가 **직접** 넣게 합니다. 비밀번호를 채팅으로 받지 않고 파일에 옮겨 적지 않습니다.
-   - https://kdi.i2r.link/firmware 의 i2r_server 칸 **Wi-Fi 정보 보내기**, 또는 기기연결 **COM 포트(USB)**. 보드는 SSID, PW만 저장하고 `{"c":"si","ok":true}`로 답한 뒤 다시 시작합니다.
+   - https://kdi.i2r.link/firmware 의 i2r_server 칸 **Wi-Fi 정보 보내기**(COM 포트 또는 블루투스), 또는 기기연결 **COM 포트(USB)**. 보드는 SSID, PW만 저장하고 `{"c":"si","ok":true}`로 답한 뒤 다시 시작합니다.
    - 또는 사용자가 `secrets.example.h`를 `secrets.h`로 복사해 직접 적습니다 (`.gitignore`에 있음).
 7. **확인**: 시리얼(115200)에서 `==== i2r-server standalone ...`, `[Wi-Fi] 연결됨`, `웹 주소: http://...`를 봅니다. 같은 Wi-Fi의 PC면 `curl http://i2r.local/state`. 휴대폰이 adb로 연결되어 있으면 `adb shell am start -a android.intent.action.VIEW -d http://<IP>/`로 열고 `adb exec-out screencap -p`로 화면을 확인할 수 있습니다.
 
@@ -202,7 +202,8 @@ i2r PLC(i2r-02/03/04)가 웹서버가 되어 같은 공유기의 휴대폰, PC�
 |---|---|
 | 웹 API | `GET /` 화면, `GET /state` 상태(1초마다), `POST /cmd` 명령 JSON, `GET /logo.png` |
 | 명령 | protocol.md의 `so`, `bio`, `sch`, `bs`, `st`, `gs`와 같은 모양. 다른 점: 목록은 `items` 배열 하나로 답하고, insert/delete 뒤에도 목록을 돌려줌. `name`은 이 펌웨어만 |
-| 시리얼 | 같은 JSON 한 줄을 받아 같은 답. `si`(Wi-Fi 설정)는 **USB에서만** 받음 (웹 `/cmd`로 온 si는 unknown) |
+| 시리얼 | 같은 JSON 한 줄을 받아 같은 답. `si`(Wi-Fi 설정)는 **USB와 블루투스에서만** 받음 (웹 `/cmd`로 온 si는 unknown) |
+| 블루투스, 버튼 | Wi-Fi 정보가 없을 때만 `i2r-0X-XXXX`로 블루투스 대기 (`ble.ino`, LED 빠르게 깜박임). 공장 초기화 버튼 짧게: Wi-Fi만 지움, 3초 이상: `i2rweb`까지 지움 |
 | 저장 (NVS) | `i2rweb`: 규칙, 스케줄, 센서 트리거, 보정, 이름 / `i2riot`: Wi-Fi (I2R_IoT와 같은 자리) / `i2r`: 시간대, 저장된 시각 (I2R_Time) |
 | 시간 | I2R_Time + 1시간마다 NTP 다시 요청, 10분마다 시각 저장. 인터넷이 없어도 규칙, 스케줄은 보드 시계로 계속 |
 | 번호 | 사람은 1부터(OUT1), JSON은 0부터(`"n":0`) |
