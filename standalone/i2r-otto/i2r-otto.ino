@@ -71,7 +71,7 @@
 // ===== 보드 정보 =====
 const char *BOARD_TYPE = "i2r-otto";
 const char *GROUP = "standalone";
-const char *VERSION = "standalone-0.1.3";
+const char *VERSION = "standalone-0.1.4";
 const char *WIFI_NS = "i2riot";  // Wi-Fi 저장 자리 (I2R_IoT 의 I2R_Net 과 같음)
 const unsigned long WEB_SILENT_STOP_MS = 3000;  // 화면이 이 시간 동안 말이 없으면 동작을 멈춘다
 
@@ -467,8 +467,17 @@ void setup() {
   if (!SPIFFS.begin()) {  // 내 음악 저장 자리
     Serial.println("SPIFFS 를 처음 준비합니다 (포맷)...");
     eyesStatus("SPIFFS 포맷중", "기다려 주세요..");
-    SPIFFS.format();
-    ESP.restart();
+    // 결과 줄은 펌웨어 설치 화면(i2r.link/firmware)이 읽는다. "포맷 완료"/"포맷 실패" 글자를 바꾸지 말 것.
+    if (SPIFFS.format()) {
+      Serial.println("✅ SPIFFS 포맷 완료 → 재부팅합니다...");
+      delay(500);
+      ESP.restart();
+    } else {
+      // 실패해도 다시 시작하지 않는다 (다시 시작하면 포맷을 끝없이 되풀이한다). 내 음악만 못 쓰고 나머지는 동작한다.
+      Serial.println("💥 SPIFFS 포맷 실패 - 내 음악 저장을 쓸 수 없습니다");
+      eyesStatus("SPIFFS 포맷 실패", "리셋키를 누르세요");
+      delay(3000);
+    }
   }
 
   WiFi.mode(WIFI_STA);
