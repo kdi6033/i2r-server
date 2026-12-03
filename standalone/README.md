@@ -105,7 +105,7 @@ i2r.link 장치 화면과 배치와 순서가 같습니다.
 | `i2r-0X/secrets.example.h` | 개발용 Wi-Fi 견본 (`secrets.h`로 복사해 쓰고, GitHub에 올리지 않음) |
 | `CLAUDE.md` | Claude가 이 예제로 프로그램을 만드는 순서와 코드 지도 |
 
-필요한 라이브러리(라이브러리 매니저): **I2R_PLC, I2R_IoT, ArduinoJson, PubSubClient**
+필요한 라이브러리(라이브러리 매니저): **I2R_PLC, I2R_IoT, ArduinoJson, PubSubClient** (I2R_IoT는 **0.3.0 이상**)
 보드 설정: ESP32 Dev Module, Flash 8MB, Partition **Huge APP**
 
 ```
