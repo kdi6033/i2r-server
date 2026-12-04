@@ -55,6 +55,7 @@
 #include <ArduinoJson.h>
 #include "SPIFFS.h"
 #include "esp_system.h"
+#include "NetworkClientSecure.h"  // chat.ino 의 미리 연결하기 (함수 선언이 chat.ino 보다 먼저 만들어지므로 여기서도 불러온다)
 #include <I2R_IoT.h>  // I2R_Time(시간)
 #include <OttoI2R.h>  // Otto 동작 (walkFront, rollingFront, slideFront ...)
 #include "page.h"
@@ -71,7 +72,7 @@
 // ===== 보드 정보 =====
 const char *BOARD_TYPE = "i2r-otto";
 const char *GROUP = "standalone";
-const char *VERSION = "standalone-0.1.4";
+const char *VERSION = "standalone-0.1.9";
 const char *WIFI_NS = "i2riot";  // Wi-Fi 저장 자리 (I2R_IoT 의 I2R_Net 과 같음)
 const unsigned long WEB_SILENT_STOP_MS = 3000;  // 화면이 이 시간 동안 말이 없으면 동작을 멈춘다
 
@@ -172,6 +173,7 @@ bool handleCommand(const String &c, JsonDocument &doc) {
   }
   if (c == "oc") { ottoCalCommand(doc); return true; }     // 보정 (motion.h)
   if (c == "ak") { chatKeyCommand(doc); return true; }     // API 키 (chat.ino)
+  if (c == "gm") { chatModelCommand(doc); return true; }   // AI 모델 이름 (chat.ino)
   if (c == "lm") { chatSetEnabled(doc["v"].as<int>() != 0); return true; }  // AI 대화 켜기/끄기
   if (c == "ck") { clockCommand(doc); return true; }       // 큰 시계 (eyes.ino)
   if (c == "ol") { lightCommand(doc); return true; }       // 조명, LED 데모 (light.ino)
@@ -461,6 +463,7 @@ void setup() {
   itime.begin();  // 저장된 시간대와 마지막 시각
   otto.setup();   // 보정값 (NVS 에 저장된 값이 있으면 그 값)
   chatLoadKey();  // Gemini API 키
+  chatLoadModel(); // AI 모델 이름 (gm 명령으로 바꾼 값)
   schedLoad();    // 예약
   eyesSetup();    // OLED 눈
 

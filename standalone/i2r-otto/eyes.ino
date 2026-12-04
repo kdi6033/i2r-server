@@ -141,6 +141,28 @@ void eyesDrawAwake() {
   }
 }
 
+// ── 생각하는 눈 (AI 대화에서 대답을 기다리는 동안) ───────────────
+// 눈동자가 위쪽에 머물며 천천히 왼쪽 ↔ 오른쪽으로 굴러간다 ("음~ 뭐였더라" 하는 표정).
+// 눈 사이 아래에 점 세 개가 하나씩 늘어난다 (· → ·· → ···).
+const unsigned long EYES_THINK_FRAME_MS = 70; // 화면 갱신 간격 (약 14장/초)
+void eyesDrawThinking(unsigned long now) {
+  float a = (now % 2400) / 2400.0f * 2 * PI; // 2.4초에 한 번 왕복
+  int px = (int)(8 * sinf(a));               // 가로 -8 ~ +8
+  int py = -6 + (int)(1.5f * fabsf(cosf(a))); // 위쪽 (-6 ~ -5)
+  int dots = (now / 450) % 4;                 // 0 ~ 3 개
+
+  if (xSemaphoreTake(eyesMutex, pdMS_TO_TICKS(500))) {
+    eyesDisplay.clearBuffer();
+    eyesDrawOpenEye(32, 29, px, py, 27);
+    eyesDrawOpenEye(96, 29, px, py, 27);
+    eyesDisplay.setDrawColor(1);
+    for (int i = 0; i < dots; i++)
+      eyesDisplay.drawDisc(56 + i * 8, 60, 2, U8G2_DRAW_ALL);
+    eyesDisplay.sendBuffer();
+    xSemaphoreGive(eyesMutex);
+  }
+}
+
 // ── 화난 눈 ─────────────────────────────────────────────────
 // Wi-Fi 나 MQTT 가 연결되지 않았을 때 보여 준다. 눈 위쪽을 안쪽으로 비스듬히 가려서 찌푸린 표정을 만든다.
 // dir = +1 이면 왼쪽 눈(안쪽이 오른쪽), -1 이면 오른쪽 눈
@@ -423,6 +445,20 @@ void eyesStep() {
   }
 
   // AI 대화 중에는 화면 갱신(I2C 약 25ms)이 음성 재생·녹음을 방해하지 않도록 눈동자를 멈춘다.
+  // 다만 대답을 기다리는 동안(chatThinking)은 녹음도 TTS 도 없으므로 생각하는 눈을 움직인다 (B1).
+  static bool wasThinking = false;
+  if (chatOn && chatThinking) {
+    wasThinking = true;
+    if (now - eyesLastFrame >= EYES_THINK_FRAME_MS) {
+      eyesLastFrame = now;
+      eyesDrawThinking(now);
+    }
+    return;
+  }
+  if (wasThinking) { // 생각이 끝났다: 보통 눈을 다시 그린다
+    wasThinking = false;
+    eyesNeedDraw = true;
+  }
   if (chatOn) {
     if (eyesNeedDraw) {
       eyesDrawAwake();

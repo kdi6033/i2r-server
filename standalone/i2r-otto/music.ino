@@ -45,10 +45,17 @@ int musicFailStreak = 0;     // 연달아 읽지 못한 곡 수 (곡 수만큼 �
 SemaphoreHandle_t musicMutex = nullptr;
 TaskHandle_t musicTaskHandle = nullptr;
 
+// AI 대화의 생각 소리 "음~?" 도 이 태스크가 재생한다 (musicThinkOn).
+// 메인 loop 는 그동안 Gemini 로 녹음을 올리느라 막혀 있어서 Audio::loop() 를 부를 수 없기 때문이다.
+volatile bool musicThinkOn = false;
+
 void musicFeedTask(void *) {
   for (;;) {
-    if (musicOn && !chatOn && !musicReceiving && chatAudio && xSemaphoreTake(musicMutex, 0) == pdTRUE) {
+    if (((musicOn && !chatOn && !musicReceiving) || musicThinkOn) && chatAudio &&
+        xSemaphoreTake(musicMutex, 0) == pdTRUE) {
       chatAudio->loop();
+      if (musicThinkOn && !chatAudio->isRunning())
+        musicThinkOn = false; // 생각 소리가 끝났다
       xSemaphoreGive(musicMutex);
     }
     vTaskDelay(1);
@@ -71,6 +78,25 @@ struct MusicLock {
   MusicLock() { if (musicMutex) xSemaphoreTake(musicMutex, portMAX_DELAY); }
   ~MusicLock() { if (musicMutex) xSemaphoreGive(musicMutex); }
 };
+
+// AI 대화의 생각 소리를 재생한다. 재생은 피드 태스크(코어 0)가 하므로 바로 돌아온다.
+void musicThinkPlay(const char *path) {
+  if (!chatAudio)
+    return;
+  musicEnsureTask();
+  MusicLock lock;
+  chatAudio->stopSong();
+  musicThinkOn = chatAudio->connecttoFS(SPIFFS, path);
+}
+
+// 생각 소리를 멈춘다. 이 함수가 돌아온 뒤에는 피드 태스크가 Audio 를 건드리지 않는다.
+void musicThinkStop() {
+  if (!musicThinkOn)
+    return;
+  MusicLock lock;
+  musicThinkOn = false;
+  chatAudio->stopSong();
+}
 
 String musicPath(int n) { return "/m" + String(n) + ".mp3"; }
 String musicTitlePath(int n) { return "/m" + String(n) + ".txt"; }

@@ -1,5 +1,29 @@
 // ============================================================
-// chat.ino - Otto AI 음성 대화 (마이크 → Gemini STT → Gemini LLM → Google TTS → 스피커)
+// chat.ino - Otto AI 음성 대화 (마이크 → Gemini 한 번(듣기+대답) → Google TTS → 스피커)
+//
+// 응답을 빠르게 하려고 (standalone-0.1.5):
+//  - 받아 적기(STT)와 대답(LLM)을 Gemini 한 번 부르기로 합쳤다. 음성을 보내면 "들은말/대답" 두 줄로 받는다.
+//  - 모델은 gemini-2.5-flash. (2.5-flash-lite 는 새 사용자에게 막혀 404 가 나서 되돌렸다)
+//  - 모델이 없다는 오류(404)는 다시 시도하지 않고 "AI 모델을 쓸 수 없습니다" 라고 알린다.
+//  - 최대 녹음 시간은 6초. (말 끝을 놓쳐도 오래 기다리지 않는다)
+//  - 녹음 끝의 무음은 0.2초만 남기고 잘라서 보낸다.
+//  - 시리얼 모니터에 [시간] 줄로 단계별 걸린 시간을 찍는다 (말 끝 → AI 답 → 첫 소리).
+// standalone-0.1.6:
+//  - 말 시작/끝 기준을 주변 소음에 맞춰 저절로 바꾼다. [녹음] 줄에 소음, 기준, 말 크기를 찍는다.
+//  - Gemini 전송을 연결 / 올리기 / 서버 생각 / 받기 로 나눠 [시간] 줄에 찍는다.
+//  - 대답을 기다리는 동안 생각하는 눈(eyes.ino)과 "음~?" 생각 소리(SPIFFS /think1.wav, music.ino 태스크가 재생).
+// standalone-0.1.7:
+//  - 말을 시작하면 Gemini 서버에 미리 연결해 둔다 (다른 코어). 보낼 때 연결 시간(약 0.7초)이 빠진다.
+//  - "들은말/대답" 이름표를 너그럽게 읽는다 (콜론, 별표, 띄어쓰기). "들은말"만 오면 인식 실패로 처리.
+//  - Gemini 가 대답을 여러 조각으로 보내도 모두 이어 붙인다 (대답이 중간에 잘리던 문제).
+//  - AI 모델을 gm 명령으로 바꾼다 (NVS 저장). Gemini 3 이후 모델은 thinkingLevel "minimal" 을 쓴다.
+// standalone-0.1.8:
+//  - 말 끝을 "최근 0.75초 중 85% 이상 조용하면" 으로 본다. 말 뒤에 짧게 튀는 잡음 때문에 6초를 채우던 문제.
+//  - 응답을 기다리는 시간 20초 → 12초 (서버가 답하지 않으면 덜 기다리고 다시 보낸다).
+//  - [소리 0.25초마다 평균:작은~큰] 줄: 녹음하는 동안 소리 크기를 찍는다 (말 끝을 놓칠 때 원인을 본다).
+// standalone-0.1.9:
+//  - 말 끝: 0.75초 평균이 끝 기준보다 작으면 끝 (비율만으로는 잡음 많은 곳에서 6초를 채웠다).
+//  - 기본 모델 gemini-3.5-flash-lite (2026-12-04 비교: 2.5-flash 보다 서버 처리 평균 약 1.2초 빠름).
 //
 // chatbot/llm/llm.ino 의 대화 흐름을 Otto 에 옮긴 것이다.
 //  - 웹의 [AI 대화] 버튼이 보내는 lm 명령(v=1 켜기 / v=0 끄기)으로 켜고 끈다.
@@ -141,8 +165,46 @@ int chatKeyCheck() {
   Serial.println("[API 키] 확인 실패 (네트워크) (통신 오류)");
   return -1;
 }
-#define GEMINI_MODEL_STT "gemini-2.5-flash" // STT용
-#define GEMINI_MODEL_LLM "gemini-2.5-flash" // LLM 대화용
+// AI 모델 (듣기+대답을 한 번에). 기본값은 아래, gm 명령으로 바꾸면 NVS("cfg" model)에 저장된다.
+//   {"c":"gm","md":"gemini-3.5-flash-lite"}  바꾸기   {"c":"gm","md":""}  기본값으로   {"c":"gm"}  지금 모델 알려 주기
+// 모델이 막히면(404) 펌웨어를 다시 올리지 않고 이 명령으로 바꾼다.
+#define GEMINI_MODEL_DEFAULT "gemini-3.5-flash-lite"
+String chatModel = GEMINI_MODEL_DEFAULT;
+
+void chatLoadModel() {
+  preferences.begin("cfg", true);
+  chatModel = preferences.getString("model", GEMINI_MODEL_DEFAULT);
+  preferences.end();
+  Serial.printf("[AI 모델] %s\n", chatModel.c_str());
+}
+
+void chatModelCommand(JsonDocument &doc) {
+  const char *err = nullptr;
+  if (!doc["md"].isNull()) {
+    String md = doc["md"] | "";
+    md.trim();
+    if (md.length() > 60 || strspn(md.c_str(), "abcdefghijklmnopqrstuvwxyz0123456789-._") != md.length()) {
+      err = "bad_param"; // 모델 이름은 영문 소문자, 숫자, -._ 만
+    } else {
+      preferences.begin("cfg", false);
+      if (md.length() == 0) preferences.remove("model");
+      else preferences.putString("model", md);
+      preferences.end();
+      chatModel = md.length() ? md : String(GEMINI_MODEL_DEFAULT);
+      Serial.printf("[AI 모델] %s 로 바꿨습니다\n", chatModel.c_str());
+    }
+  }
+  DynamicJsonDocument res(200);
+  res["c"] = "gm";
+  res["m"] = wifi.mac;
+  res["ok"] = err ? 0 : 1;
+  if (err)
+    res["err"] = err;
+  res["md"] = chatModel;
+  String out;
+  serializeJson(res, out);
+  wifi.publishOut(out);
+}
 
 #define API_RETRY_COUNT 3
 #define API_RETRY_DELAY_MS 1500
@@ -160,14 +222,35 @@ int chatKeyCheck() {
 
 // ── 녹음 및 VAD 설정 ─────────────────────────────────────────
 #define SAMPLE_RATE 16000
-#define MAX_REC_SECONDS 10 // 최대 10초 녹음
+#define MAX_REC_SECONDS 6 // 최대 6초 녹음 (주변 소리로 말 끝을 놓쳐도 6초에서 끊는다)
 #define MAX_PCM_SIZE (SAMPLE_RATE * MAX_REC_SECONDS * 2)
 #define MAX_WAV_SIZE (MAX_PCM_SIZE + 44)
 #define MAX_B64_SIZE (MAX_WAV_SIZE * 4 / 3 + 8)
 
-#define VAD_THRESHOLD 600        // 목소리 감지 기준 (너무 민감하면 올린다)
-#define SILENCE_THRESHOLD 400    // 무음 판단 기준
-#define SILENCE_DURATION_MS 750 // 0.75초 조용하면 녹음 종료
+// 말 시작/끝 기준은 주변 소음에 맞춰 저절로 바뀐다 (A1). 아래 두 값은 가장 낮은 기준이다.
+//  - 듣고 기다리는 동안 주변 소음(chatNoiseFloor)을 잰다.
+//  - 시작 기준 = max(VAD_THRESHOLD, 소음 x 2)
+//  - 무음 기준 = max(SILENCE_THRESHOLD, 소음 x 1.5, 이번 말의 가장 큰 소리 / 6)
+//  - 말 끝은 최근 0.75초를 묶어서 본다. 아래 둘 중 하나면 말이 끝난 것.
+//     ① 평균 소리 < 끝 기준 = max(SILENCE_THRESHOLD, 소음 x 2, 이번 말의 가장 큰 소리 / 4)
+//     ② 조각의 85% 이상이 무음 기준보다 작음
+//    (말이 끝난 뒤에도 잡음이 자꾸 튀는 곳이 있다. "한 번도 넘지 않아야" 로 보면 잡음 하나에
+//     처음부터 다시 세느라 녹음이 최대 6초까지 간다. 2026-12-04 기록으로 확인.
+//     ②만으로는 잡음이 15% 넘게 섞인 곳에서 여전히 6초를 채워서 ①을 더했다)
+#define VAD_THRESHOLD 600        // 목소리 감지 최소 기준 (너무 민감하면 올린다)
+#define SILENCE_THRESHOLD 400    // 무음 판단 최소 기준
+#define VAD_MAX_THRESHOLD 4000   // 소음이 아주 커도 시작 기준은 여기까지만
+#define QUIET_WIN 94             // 말 끝을 보는 창: 94조각 x 8ms = 약 0.75초
+#define QUIET_PCT 85             // 창 안에서 이만큼(%) 조용하면 말 끝
+int chatNoiseFloor = 0;          // 주변 소음 크기 (대화하는 동안 계속 고쳐 잰다)
+volatile bool chatThinking = false; // 말이 끝나고 대답을 기다리는 중 (생각하는 눈, eyes.ino)
+extern volatile int chatPreState; // 아래 "미리 연결하기" 에서 정의한다
+#define THINK_SOUND_PATH "/think1.wav" // 생각 소리 "음~?" (대화를 켤 때 없으면 만든다)
+#define SILENCE_KEEP_BYTES (SAMPLE_RATE * 2 / 5) // 끝 무음은 0.2초만 남기고 잘라서 보낸다 (올리는 양을 줄인다)
+
+// ── 응답 시간 재기 (시리얼 모니터의 [시간] 줄) ──
+unsigned long chatT0 = 0;      // 말이 끝난 것을 알아챈 시각
+bool chatTimeFirstSound = false; // 첫 소리가 나온 시각을 아직 안 찍었으면 true
 
 // ── 웹으로 보내는 대화 기록 크기 (MQTT 메시지는 300바이트 이하여야 한다) ──
 #define LOG_USER_BYTES 90  // 내가 한 말 (한글 약 30자)
@@ -347,8 +430,23 @@ size_t chatRecordAudio() {
   bool isRecording = false;
   uint32_t written = 0;
   uint8_t *pcmPtr = wavBuf + 44;
-  unsigned long silenceStartTime = 0;
+  static uint8_t quiet[QUIET_WIN]; // 최근 조각마다 조용했는지 (1 조용)
+  static uint16_t lvl[QUIET_WIN];  // 최근 조각마다 소리 크기
+  int qIdx = 0, qFilled = 0, qCount = 0;
+  uint32_t lvlSum = 0;             // 최근 조각 소리 크기 합 (평균 = lvlSum / qFilled)
+  int endThr = SILENCE_THRESHOLD;
+  uint32_t trSum = 0;              // 기록용: 0.25초 동안 소리 크기 합
+  uint32_t chunkBytes = 256;       // 조각 하나가 녹음에 차지하는 바이트 (128 샘플 x 2)
   int activeChunks = 0; // 유효 소리 유지 프레임 카운트
+  int smooth = 0;       // 부드럽게 한 소리 크기 (최근 약 4조각 평균)
+  int peak = 0;         // 이번 말에서 가장 큰 소리 (부드럽게 한 값)
+  int startThr = VAD_THRESHOLD, silenceThr = SILENCE_THRESHOLD;
+  bool endedBySilence = false;
+  unsigned long recStart = 0;
+  String trace;                 // 0.25초마다 소리 크기 (말 끝을 놓칠 때 원인을 본다)
+  trace.reserve(600);
+  int trMin = 99999, trMax = 0, trN = 0;
+  int preWas = 0;
 
   while (written < MAX_PCM_SIZE) {
     size_t bytesRead = 0;
@@ -369,16 +467,46 @@ size_t chatRecordAudio() {
       sumSq += sample * sample;
     }
     int rms = sqrt(sumSq / samples);
+    smooth = smooth ? (smooth * 3 + rms) / 4 : rms;
 
-    // 1. 녹음 대기 중 -> 목소리 감지 시 시작
-    if (!isRecording && rms > VAD_THRESHOLD) {
-      isRecording = true;
-      Serial.println("[녹음 시작] 목소리를 듣고 있습니다...");
+    // 1. 녹음 대기 중: 주변 소음을 재고, 목소리가 들리면 시작
+    if (!isRecording) {
+      startThr = max(VAD_THRESHOLD, min(VAD_MAX_THRESHOLD, chatNoiseFloor * 2));
+      if (rms > startThr) {
+        isRecording = true;
+        recStart = millis();
+        peak = rms;
+        chatPreconnect(); // 말하는 동안 Gemini 서버에 미리 연결해 둔다 (다른 코어에서)
+        preWas = chatPreState;
+        Serial.println("[녹음 시작] 목소리를 듣고 있습니다...");
+      } else {
+        // 소음은 천천히 따라간다 (약 16조각 = 0.13초 평균)
+        chatNoiseFloor = chatNoiseFloor ? (chatNoiseFloor * 15 + rms) / 16 : rms;
+      }
     }
 
     // 2. 녹음 진행 중
     if (isRecording) {
-      if (rms > SILENCE_THRESHOLD)
+      if (smooth > peak)
+        peak = smooth;
+      silenceThr = max(SILENCE_THRESHOLD, max(chatNoiseFloor * 3 / 2, peak / 6));
+
+      endThr = max(SILENCE_THRESHOLD, max(chatNoiseFloor * 2, peak / 4));
+
+      // 소리 크기 기록: 0.25초(약 31조각)마다 "평균:가장 작은~가장 큰". 미리 연결이 끝난 곳에 표시
+      if (rms < trMin) trMin = rms;
+      if (rms > trMax) trMax = rms;
+      trSum += rms;
+      if (++trN >= 31) {
+        trace += String(trSum / trN) + ":" + String(trMin) + "~" + String(trMax) + " ";
+        trMin = 99999; trMax = 0; trN = 0; trSum = 0;
+      }
+      if (chatPreState != preWas) {
+        preWas = chatPreState;
+        if (preWas == 2) trace += "[연결됨] ";
+        else if (preWas == 3) trace += "[연결실패] ";
+      }
+      if (rms > silenceThr)
         activeChunks++;
 
       for (int i = 0; i < samples && written < MAX_PCM_SIZE; i++) {
@@ -387,19 +515,44 @@ size_t chatRecordAudio() {
         written += 2;
       }
 
-      // 조용한지 확인
-      if (rms < SILENCE_THRESHOLD) {
-        if (silenceStartTime == 0) {
-          silenceStartTime = millis();
-        } else if (millis() - silenceStartTime > SILENCE_DURATION_MS) {
-          Serial.println("[녹음 종료] 말이 끝난 것을 감지했습니다.");
-          break;
-        }
+      // 말 끝 확인: 최근 0.75초의 평균이 끝 기준보다 작거나, 85% 이상 조용하면 끝
+      chunkBytes = samples * 2;
+      uint8_t q = rms < silenceThr ? 1 : 0;
+      uint16_t lv = rms > 65535 ? 65535 : rms;
+      if (qFilled == QUIET_WIN) {
+        qCount -= quiet[qIdx];
+        lvlSum -= lvl[qIdx];
       } else {
-        silenceStartTime = 0;
+        qFilled++;
+      }
+      quiet[qIdx] = q;
+      lvl[qIdx] = lv;
+      qCount += q;
+      lvlSum += lv;
+      qIdx = (qIdx + 1) % QUIET_WIN;
+      bool lowAvg = qFilled == QUIET_WIN && lvlSum / QUIET_WIN < (uint32_t)endThr;
+      bool mostlyQuiet = qFilled == QUIET_WIN && qCount * 100 >= QUIET_WIN * QUIET_PCT;
+      if (lowAvg || mostlyQuiet) {
+        Serial.printf("[녹음 종료] 말이 끝난 것을 감지했습니다. (%s, 0.75초 평균 %u, 끝 기준 %d)\n",
+                      lowAvg ? "평균" : "비율", (unsigned)(lvlSum / QUIET_WIN), endThr);
+        endedBySilence = true;
+        // 창(0.75초)은 거의 조용했으니 창 앞까지 + 0.2초만 남긴다
+        uint32_t winBytes = QUIET_WIN * chunkBytes;
+        uint32_t keep = (written > winBytes ? written - winBytes : 0) + SILENCE_KEEP_BYTES;
+        if (keep < written) {
+          Serial.printf("[녹음] 끝 무음 %u KB 잘라냄\n", (unsigned)((written - keep) / 1024));
+          written = keep;
+        }
+        break;
       }
     }
   }
+
+  // 녹음 기준 기록 (말 끝을 놓치면 이 숫자로 원인을 본다)
+  Serial.printf("[녹음] %s, 길이 %.1f초 | 주변 소음 %d, 시작 기준 %d, 무음 기준 %d, 끝 기준 %d, 말 최대 %d\n",
+                endedBySilence ? "말 끝 감지" : "최대 시간에 닿아 끊음",
+                (millis() - recStart) / 1000.0, chatNoiseFloor, startThr, silenceThr, endThr, peak);
+  Serial.printf("[소리 0.25초마다 평균:작은~큰] %s\n", trace.c_str());
 
   // 1 chunk 가 약 8ms 이므로 activeChunks 가 15 미만이면 짧은 충격음으로 보고 무시한다.
   // (무시하면 바로 다시 듣기 상태가 되므로 녹색을 유지한다)
@@ -409,6 +562,9 @@ size_t chatRecordAudio() {
   }
 
   lightChatColor(false); // 녹음이 끝났다: 빨간색 (AI 가 생각하고 답하는 동안)
+  chatThinking = true;   // 생각하는 눈 (eyes.ino)
+  if (SPIFFS.exists(THINK_SOUND_PATH))
+    musicThinkPlay(THINK_SOUND_PATH); // "음~?" 생각 소리. 음악 태스크(다른 코어)가 재생하므로 전송과 함께 나온다
 
   writeWavHeader(wavBuf, written);
   return written + 44; // 헤더 포함 실제 파일 크기
@@ -427,18 +583,93 @@ size_t chatEncodeBase64(size_t wavLen) {
 }
 
 // ============================================================
+// 미리 연결하기: 사람이 말하는 동안 Gemini 서버와 보안 연결(TLS, 약 0.7초)을 맺어 둔다.
+//  - 녹음은 메인 loop(코어 1)가 하므로, 연결은 다른 코어(0)의 작은 태스크가 한다. 녹음이 끊기지 않는다.
+//  - 보낼 때 맺어 둔 연결이 있으면 그것을 쓰고, 없거나 끊겼으면 예전처럼 새로 연결한다.
+// ============================================================
+#define PRECONNECT_MAX_AGE_MS 20000 // 이보다 오래된 연결은 서버가 끊었을 수 있어 버린다
+#define RESPONSE_TIMEOUT_MS 12000   // Gemini 응답을 기다리는 최대 시간 (지나면 다시 보낸다)
+NetworkClientSecure *chatPreTls = nullptr;
+volatile int chatPreState = 0; // 0 없음, 1 연결 중, 2 준비됨, 3 실패
+unsigned long chatPreAt = 0;    // 연결이 준비된 시각
+unsigned long chatPreMs = 0;    // 연결에 걸린 시간
+
+void chatPreTask(void *) {
+  NetworkClientSecure *c = new NetworkClientSecure;
+  c->setInsecure();
+  unsigned long t = millis();
+  if (c->connect(GEMINI_HOST, 443)) {
+    chatPreMs = millis() - t;
+    chatPreAt = millis();
+    chatPreTls = c;
+    chatPreState = 2;
+  } else {
+    delete c;
+    chatPreState = 3;
+  }
+  vTaskDelete(nullptr);
+}
+
+// 맺어 둔 연결을 버린다 (연결 중이면 태스크가 끝난 뒤 다음 차례에 버려진다)
+void chatPreDrop() {
+  if (chatPreState == 1)
+    return;
+  if (chatPreTls) {
+    chatPreTls->stop();
+    delete chatPreTls;
+    chatPreTls = nullptr;
+  }
+  chatPreState = 0;
+}
+
+// 녹음이 시작되면 부른다
+void chatPreconnect() {
+  if (chatPreState == 1)
+    return; // 이미 연결 중
+  if (chatPreState == 2 && chatPreTls && millis() - chatPreAt < PRECONNECT_MAX_AGE_MS && chatPreTls->connected())
+    return; // 쓸 수 있는 연결이 이미 있다
+  chatPreDrop();
+  chatPreState = 1;
+  if (xTaskCreatePinnedToCore(chatPreTask, "chatPre", 10240, nullptr, 1, nullptr, 0) != pdPASS)
+    chatPreState = 3;
+}
+
+// 보낼 때 부른다: 맺어 둔 연결을 넘겨받는다. 아직 연결 중이면 최대 waitMs 기다린다. 없으면 nullptr.
+NetworkClientSecure *chatTakePre(unsigned long waitMs) {
+  unsigned long t = millis();
+  while (chatPreState == 1 && millis() - t < waitMs)
+    delay(5);
+  if (chatPreState == 2 && chatPreTls && millis() - chatPreAt < PRECONNECT_MAX_AGE_MS && chatPreTls->connected()) {
+    NetworkClientSecure *c = chatPreTls;
+    chatPreTls = nullptr;
+    chatPreState = 0;
+    return c;
+  }
+  chatPreDrop();
+  return nullptr;
+}
+
+// ============================================================
 // HTTPS POST 헬퍼 - 요청 전송 & 응답 본문 반환
 // ============================================================
 String chatHttpsPost(const String &path, const String &bodyHead,
                      const char *bodyMid, size_t midLen,
                      const String &bodyTail) {
-  NetworkClientSecure *tls = new NetworkClientSecure;
-  tls->setInsecure();
-  if (!tls->connect(GEMINI_HOST, 443)) {
-    Serial.println("[오류] Gemini 서버 연결 실패");
-    delete tls;
-    return "";
+  unsigned long tStart = millis(); // 단계별 시간 재기 (A2): 연결 / 올리기 / 서버 생각 / 받기
+  NetworkClientSecure *tls = chatTakePre(3000); // 말하는 동안 맺어 둔 연결 (없으면 nullptr)
+  bool pre = tls != nullptr;
+  if (!tls) {
+    tls = new NetworkClientSecure;
+    tls->setInsecure();
+    if (!tls->connect(GEMINI_HOST, 443)) {
+      Serial.println("[오류] Gemini 서버 연결 실패");
+      delete tls;
+      return "";
+    }
   }
+  unsigned long tConnected = millis();
+  if (pre)
+    Serial.printf("[시간] 미리 맺어 둔 연결을 씀 (연결에 %lu ms 걸렸던 것, 기다림 %lu ms)\n", chatPreMs, tConnected - tStart);
 
   uint32_t totalLen = bodyHead.length() + midLen + bodyTail.length();
 
@@ -455,11 +686,15 @@ String chatHttpsPost(const String &path, const String &bodyHead,
     }
   }
   tls->print(bodyTail);
+  unsigned long tSent = millis();
 
   // 응답 수신
   String response = "";
   unsigned long t = millis();
-  while (millis() - t < 20000) {
+  unsigned long tFirst = 0; // 첫 바이트가 온 시각 (= 서버가 생각을 마친 시각)
+  while (millis() - t < RESPONSE_TIMEOUT_MS) {
+    if (!tFirst && tls->available())
+      tFirst = millis();
     while (tls->available())
       response += (char)tls->read();
     if (!tls->connected() && !tls->available())
@@ -468,6 +703,13 @@ String chatHttpsPost(const String &path, const String &bodyHead,
   }
   tls->stop();
   delete tls; // 메모리 반환
+
+  unsigned long tEnd = millis();
+  unsigned long upMs = tSent - tConnected;
+  Serial.printf("[시간] 연결 %lu ms | 올리기 %lu ms (%u KB, %u KB/s) | 서버 생각 %lu ms | 받기 %lu ms\n",
+                tConnected - tStart, upMs, (unsigned)(totalLen / 1024),
+                (unsigned)(upMs ? totalLen / upMs : 0), // 바이트/ms = KB/s 와 거의 같다
+                tFirst ? tFirst - tSent : tEnd - tSent, tFirst ? tEnd - tFirst : 0);
 
   // HTTP 헤더 제거 → JSON 본문만 반환
   int bodyStart = response.indexOf("\r\n\r\n");
@@ -536,6 +778,12 @@ String chatGeminiPost(const char *label, const String &path, const String &head,
     }
 
     if (body.indexOf("\"error\":") >= 0) {
+      if (body.indexOf("\"code\": 404") >= 0 || body.indexOf("\"code\":404") >= 0 || body.indexOf("NOT_FOUND") >= 0) {
+        // 모델이 없거나 이 키로 쓸 수 없다. 다시 해도 같으므로 바로 끝낸다.
+        Serial.printf("[%s] 모델 %s 을(를) 쓸 수 없습니다(404). gm 명령으로 모델을 바꾸세요: %s\n",
+                      label, chatModel.c_str(), body.substring(0, 300).c_str());
+        return "[모델 없음]";
+      }
       if (body.indexOf("RESOURCE_EXHAUSTED") >= 0 || body.indexOf("429") >= 0) {
         Serial.printf("[%s] 할당량 초과(429)\n", label);
         if (attempt < API_RETRY_COUNT) { delay(3000); continue; }
@@ -551,7 +799,16 @@ String chatGeminiPost(const char *label, const String &path, const String &head,
       }
     }
 
-    String text = chatExtractJsonString(body, "text");
+    // Gemini 는 대답을 여러 조각(parts)으로 나눠 보낼 때가 있다. 모든 "text" 를 이어 붙인다.
+    // (첫 조각만 읽으면 "수학 문제도 저에게 맡" 처럼 대답이 중간에 잘린다)
+    String text;
+    for (int from = 0;;) {
+      int k = body.indexOf("\"text\":", from);
+      if (k < 0)
+        break;
+      text += chatExtractJsonString(body.substring(k), "text");
+      from = k + 7;
+    }
     if (text.length() == 0) {
       Serial.printf("[%s] 응답에 text 없음: %s\n", label, body.substring(0, 300).c_str());
       if (attempt < API_RETRY_COUNT) { delay(API_RETRY_DELAY_MS); continue; }
@@ -564,62 +821,97 @@ String chatGeminiPost(const char *label, const String &path, const String &head,
   return failText;
 }
 
-// ③ Gemini STT - 오디오 → 텍스트
-String chatGeminiSTT(size_t b64Len, bool &ok) {
-  Serial.println("[STT] Gemini API 전송 중...");
-  String path = String("/v1beta/models/") + GEMINI_MODEL_STT +
-                ":generateContent?key=" + geminiKey;
-  String head = "{\"contents\":[{\"parts\":["
-                "{\"inline_data\":{\"mime_type\":\"audio/wav\",\"data\":\"";
-  String tail = "\"}},"
-                "{\"text\":\"이 오디오의 한국어 내용을 텍스트로만 출력해줘. "
-                "설명 없이 말한 내용만.\"}]"
-                "}],\"generationConfig\":{\"thinkingConfig\":{\"thinkingBudget\":0}}}"; // 생각 시간을 꺼서 응답을 빠르게
-  return chatGeminiPost("STT", path, head, b64Buf, b64Len, tail, "[인식 실패]", ok);
+// 이름표 뒤의 글을 다듬는다: 앞의 공백, 콜론(: ：), 별표(마크다운 **) 를 떼고, 별표는 모두 지운다.
+String chatCleanLabel(String s) {
+  s.replace("*", "");
+  s.replace("：", ":");
+  s.trim();
+  while (s.startsWith(":")) {
+    s.remove(0, 1);
+    s.trim();
+  }
+  return s;
 }
 
-// ④ Gemini LLM - 텍스트 → AI 응답 (다중 턴 대화)
-String chatGeminiLLM(const String &userText, bool &ok) {
-  Serial.println("[LLM] Gemini LLM 전송 중...");
-  String path = String("/v1beta/models/") + GEMINI_MODEL_LLM +
+// ③ Gemini 한 번 부르기 - 음성 → 들은 말 + 대답 (다중 턴 대화)
+//    예전에는 STT, LLM 을 따로 불러 서버를 두 번 오갔다. 지금은 한 번만 오간다.
+//    Gemini 가 아래처럼 두 줄로 답한다:
+//      들은말: 앞으로 가 줘
+//      대답: 네, 앞으로 갈게요!
+//    성공하면 heard 에 들은 말, 반환값은 대답. 알아듣지 못했으면 "[인식 실패]" 를 돌려준다.
+String chatGeminiTalk(size_t b64Len, String &heard, bool &ok) {
+  Serial.println("[AI] Gemini 전송 중 (듣기+대답)...");
+  heard = "";
+  String path = String("/v1beta/models/") + chatModel +
                 ":generateContent?key=" + geminiKey;
 
-  String body = "{"
+  String head = "{"
                 "\"system_instruction\":{"
                 "\"parts\":[{\"text\":\"당신은 사람과 대화하는 Otto 로봇입니다. "
-                "친절하고 유쾌한 한국어로 대답하세요. "
-                "답변은 2~3문장 이내로 간략하게 해주세요.\"}]"
+                "사용자는 한국어 음성으로 말합니다. 친절하고 유쾌한 한국어로 2~3문장 이내로 간략하게 대답하세요. "
+                "반드시 두 줄로만 출력하세요. 첫 줄은 '들은말: ' 뒤에 사용자가 말한 내용을 그대로 받아 적고, "
+                "둘째 줄은 '대답: ' 뒤에 당신의 대답을 쓰세요. "
+                "소리가 말이 아니거나 알아들을 수 없으면 '들은말:' 한 줄만 비워서 출력하세요.\"}]"
                 "},"
                 "\"contents\":[";
   for (int i = 0; i < chatHistoryCount; i++) {
-    body += "{\"role\":\"user\",\"parts\":[{\"text\":\"";
-    body += jsonEscape(chatHistory[i].user);
-    body += "\"}]},";
-    body += "{\"role\":\"model\",\"parts\":[{\"text\":\"";
-    body += jsonEscape(chatHistory[i].assistant);
-    body += "\"}]},";
+    head += "{\"role\":\"user\",\"parts\":[{\"text\":\"";
+    head += jsonEscape(chatHistory[i].user);
+    head += "\"}]},";
+    head += "{\"role\":\"model\",\"parts\":[{\"text\":\"";
+    head += jsonEscape(chatHistory[i].assistant);
+    head += "\"}]},";
   }
-  body += "{\"role\":\"user\",\"parts\":[{\"text\":\"";
-  body += jsonEscape(userText);
-  body += "\"}]}";
-  body += "],\"generationConfig\":{\"thinkingConfig\":{\"thinkingBudget\":0}}}"; // 생각 시간을 꺼서 응답을 빠르게
+  head += "{\"role\":\"user\",\"parts\":["
+          "{\"inline_data\":{\"mime_type\":\"audio/wav\",\"data\":\"";
+  // 생각 시간을 꺼서 응답을 빠르게. Gemini 2.x 는 thinkingBudget 0, Gemini 3 이후는 thinkingLevel "minimal"
+  String tail = String("\"}}]}],\"generationConfig\":{\"thinkingConfig\":") +
+                (chatModel.startsWith("gemini-2") ? "{\"thinkingBudget\":0}" : "{\"thinkingLevel\":\"minimal\"}") +
+                "}}";
 
-  String answer = chatGeminiPost("LLM", path, body, nullptr, 0, "", "[응답 실패]", ok);
+  String text = chatGeminiPost("AI", path, head, b64Buf, b64Len, tail, "[인식 실패]", ok);
   if (!ok)
-    return answer;
+    return text;
 
-  // 대화 기록 저장 (가득 차면 가장 오래된 것을 민다)
+  // "들은말: ..." / "대답: ..." 나누기.
+  // Gemini 가 형식을 조금 다르게 쓸 때가 있다: "들은말 :", "**들은말:**", "들은말"(콜론 없이 글자만) 등.
+  // 이름표 글자만 찾고, 뒤에 붙은 공백, 콜론, 별표는 건너뛴다.
+  // 들은 말 안에 "대답"이 들어 있을 수 있으므로("대답해 줘"), 대답 이름표는 들은말 다음 줄에서 찾는다.
+  int hi = text.indexOf("들은말");
+  int nl = hi >= 0 ? text.indexOf('\n', hi) : -1;
+  int ai = hi < 0 ? text.indexOf("대답") : (nl >= 0 ? text.indexOf("대답", nl) : text.indexOf("대답:", hi));
+  String reply;
+  if (hi < 0 && ai < 0) {
+    reply = chatCleanLabel(text); // 이름표가 아예 없다: 받은 글 전체를 대답으로 읽는다
+  } else {
+    if (hi >= 0) {
+      int he = nl >= 0 ? nl : (ai > hi ? ai : (int)text.length());
+      heard = chatCleanLabel(text.substring(hi + strlen("들은말"), he));
+    }
+    if (ai >= 0)
+      reply = chatCleanLabel(text.substring(ai + strlen("대답")));
+    // 대답 이름표가 없거나("들은말"만 왔다) 들은 말이 비었으면 = 알아듣지 못했다
+  }
+  if (reply.length() == 0 || (hi >= 0 && heard.length() == 0)) {
+    Serial.printf("[AI] 형식에 맞는 대답이 없어 인식 실패로 처리: \"%s\"\n", text.substring(0, 100).c_str());
+    ok = false;
+    return "[인식 실패]";
+  }
+
+  // 대화 기록 저장 (가득 차면 가장 오래된 것을 민다). 다음 대화에는 글자로만 보낸다.
+  String userLog = heard.length() ? heard : String("(음성)");
+  String modelLog = "들은말: " + userLog + "\n대답: " + reply; // 로봇 차례도 같은 두 줄 형식으로 남겨 형식을 지키게 한다
   if (chatHistoryCount < MAX_HISTORY) {
-    chatHistory[chatHistoryCount].user = userText;
-    chatHistory[chatHistoryCount].assistant = answer;
+    chatHistory[chatHistoryCount].user = userLog;
+    chatHistory[chatHistoryCount].assistant = modelLog;
     chatHistoryCount++;
   } else {
     for (int i = 0; i < MAX_HISTORY - 1; i++)
       chatHistory[i] = chatHistory[i + 1];
-    chatHistory[MAX_HISTORY - 1].user = userText;
-    chatHistory[MAX_HISTORY - 1].assistant = answer;
+    chatHistory[MAX_HISTORY - 1].user = userLog;
+    chatHistory[MAX_HISTORY - 1].assistant = modelLog;
   }
-  return answer;
+  return reply;
 }
 
 // ============================================================
@@ -653,6 +945,8 @@ void chatStartTTS(const String &text) {
     ttsText = "API 사용량이 초과되었습니다. 잠시 후에 다시 대화해 주세요.";
   } else if (text == "[서버 과부하]") {
     ttsText = "서버가 혼잡합니다. 잠시 후에 다시 시도해 주세요.";
+  } else if (text == "[모델 없음]") {
+    ttsText = "AI 모델을 쓸 수 없습니다. 프로그램의 모델 이름을 확인해 주세요.";
   } else if (text == "[응답 실패]") {
     ttsText = "죄송합니다. 오류가 발생하여 응답을 받을 수 없습니다.";
   }
@@ -693,6 +987,52 @@ bool audioHwInit(const char *&err) {
   return true;
 }
 
+// 생각 소리 "음~?" 를 만들어 SPIFFS 에 WAV 로 저장한다 (B2).
+// 로봇이 콧노래처럼 "음~" 하고 끝을 살짝 올리는 소리: 150Hz 에서 210Hz 로 올라가는 낮은 음에
+// 배음 6개를 섞고, 살짝 떨리게(비브라토) 한다. 0.55초, 16kHz 모노 16비트.
+// 소리를 바꾸려면 THINK_SOUND_PATH 의 숫자를 올리고 아래 값을 바꾼다 (예전 파일은 지운다).
+void chatMakeThinkSound() {
+  if (SPIFFS.exists(THINK_SOUND_PATH))
+    return;
+  SPIFFS.remove("/think0.wav"); // 예전 이름 정리 (없으면 아무 일 없음)
+  const int rate = SAMPLE_RATE;
+  const int n = rate * 55 / 100; // 0.55초
+  File f = SPIFFS.open(THINK_SOUND_PATH, FILE_WRITE);
+  if (!f) {
+    Serial.println("[생각 소리] 파일을 만들 수 없습니다 (SPIFFS)");
+    return;
+  }
+  uint8_t hdr[44];
+  writeWavHeader(hdr, n * 2);
+  f.write(hdr, 44);
+
+  int16_t buf[256];
+  int k = 0;
+  float phase = 0;
+  const float attack = rate * 0.05f, release = rate * 0.18f;
+  for (int i = 0; i < n; i++) {
+    float t = (float)i / n;                                    // 0 ~ 1
+    float f0 = 150.0f + 60.0f * t * t                          // 끝으로 갈수록 올라간다 ("음~?")
+               + 3.0f * sinf(2 * PI * 6.0f * i / rate);         // 비브라토 6Hz
+    phase += 2 * PI * f0 / rate;
+    if (phase > 2 * PI * 1000) phase -= 2 * PI * 1000;
+    float s = 0;
+    static const float amp[6] = {1.0f, 0.55f, 0.35f, 0.18f, 0.10f, 0.06f}; // 배음: 콧소리처럼
+    for (int h = 0; h < 6; h++)
+      s += amp[h] * sinf(phase * (h + 1));
+    float env = 1.0f;                                          // 부드럽게 시작하고 끝난다
+    if (i < attack) env = sinf(PI / 2 * i / attack);
+    else if (i > n - release) env = (n - i) / release;
+    buf[k++] = (int16_t)(s / 2.24f * env * 0.55f * 32767);
+    if (k == 256 || i == n - 1) {
+      f.write((uint8_t *)buf, k * 2);
+      k = 0;
+    }
+  }
+  f.close();
+  Serial.printf("[생각 소리] %s 를 만들었습니다 (%d KB)\n", THINK_SOUND_PATH, (n * 2 + 44) / 1024);
+}
+
 bool chatBegin(const char *&err) {
   if (geminiKey.isEmpty()) {
     err = "no_key"; // 웹의 [API 키]에서 Gemini API 키를 먼저 입력해야 한다
@@ -715,6 +1055,7 @@ bool chatBegin(const char *&err) {
   digitalWrite(SPK_SD, HIGH);
   chatAudio->setVolume(CHAT_VOLUME);
 
+  chatMakeThinkSound();   // 생각 소리 파일이 없으면 만든다 (처음 한 번, 약 13KB)
   otto.stop();            // 움직이던 동작은 멈춘다
   chatHistoryCount = 0;   // 새 대화
   chatOn = true;
@@ -724,6 +1065,9 @@ bool chatBegin(const char *&err) {
 }
 
 void chatEnd() {
+  chatPreDrop();
+  musicThinkStop();
+  chatThinking = false;
   if (chatAudio)
     chatAudio->stopSong();
   digitalWrite(SPK_SD, LOW); // 앰프 끄기
@@ -754,28 +1098,25 @@ void chatStep() {
     if (wavSize == 0)
       break; // 노이즈이거나 대화가 꺼짐 → 다시 대기 (꺼졌으면 chatLoop 가 정리한다)
 
+    chatT0 = millis(); // 응답 시간 재기 시작 (말 끝을 알아챈 시각)
     size_t b64Len = chatEncodeBase64(wavSize);
 
     chatState = CHAT_THINKING;
-    bool sttOk = false;
-    String userText = chatGeminiSTT(b64Len, sttOk);
+    bool ok = false;
+    String userText;
+    String answer = chatGeminiTalk(b64Len, userText, ok);
+    musicThinkStop();      // 생각 소리가 아직 나고 있으면 멈춘다 (아래에서 이 코어가 Audio 를 다시 쓴다)
+    chatThinking = false;  // 보통 눈으로 돌아간다
+    Serial.printf("[시간] AI 답 받음: %lu ms\n", millis() - chatT0);
     Serial.println("[사용자] " + userText);
-    if (!chatWant)
-      break;
-    if (!sttOk) { // 인식 실패 등은 안내 음성만 들려주고 다시 듣는다
-      chatStartTTS(userText);
-      break;
-    }
-
-    bool llmOk = false;
-    String answer = chatGeminiLLM(userText, llmOk);
     Serial.println("[AI 답변] " + answer);
     if (!chatWant)
       break;
 
-    if (llmOk)
+    if (ok)
       chatPublishLog(userText, answer); // 웹 화면에 대화 기록을 보여준다
-    chatStartTTS(answer);
+    chatTimeFirstSound = true;
+    chatStartTTS(answer); // 인식 실패 등은 안내 음성만 들려주고 다시 듣는다
     break;
   }
 
@@ -794,6 +1135,10 @@ void chatStep() {
     if (currTime != lastAudioTime) {
       lastAudioTime = currTime;
       lastAudioChange = millis();
+    }
+    if (chatTimeFirstSound && currTime > 0) { // 첫 소리가 나왔다
+      chatTimeFirstSound = false;
+      Serial.printf("[시간] 말 끝 → 첫 소리: %lu ms\n", millis() - chatT0);
     }
     uint32_t timeoutLimit = (lastAudioTime == 0) ? 5000 : 2000;
 
