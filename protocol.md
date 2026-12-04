@@ -428,6 +428,7 @@ Otto I2R 로봇(`"t":"i2r-otto"`)은 같은 토픽, 같은 봉투를 쓰고 아�
 | `ol` | LED |
 | `lm`, `lt`, `lq`, `lr` | LLM 대화 (모드, 말하기, 질문, 대화 기록 알림) |
 | `ak` | Gemini API 키 저장, 삭제, 상태 |
+| `gm` | Gemini 모델 이름 바꾸기 (`md`, 보드에 저장, `""`이면 기본 `gemini-3.5-flash-lite`. 답에 지금 `md`) |
 | `rd` | 인터넷 라디오 |
 | `mu` | 내 음악 (USB로 저장한 mp3) |
 
@@ -492,3 +493,4 @@ python test_protocol.py --server test.mosquitto.org --group <그룹> --mac <MAC>
 | 날짜 | pv | 내용 |
 |---|---|---|
 | 2026-11-20 | 1 | 처음 만듦. i2r README 5장(v2.0), i2r.md 5.5(여러 보드 규칙), 시뮬레이터 `board.py`, I2R_IoT 0.2.2를 한 곳으로 모음 |
+| 2026-12-04 | 1 | 10장 Otto에 `gm`(AI 모델 바꾸기) 더함. i2r-otto standalone-0.1.9, 공식 Otto 펌웨어 2.3부터 |
