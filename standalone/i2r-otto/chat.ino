@@ -24,6 +24,10 @@
 // standalone-0.1.9:
 //  - 말 끝: 0.75초 평균이 끝 기준보다 작으면 끝 (비율만으로는 잡음 많은 곳에서 6초를 채웠다).
 //  - 기본 모델 gemini-3.5-flash-lite (2026-12-04 비교: 2.5-flash 보다 서버 처리 평균 약 1.2초 빠름).
+// standalone-0.1.10:
+//  - 짧고 작은 소리(녹음 1.2초 미만, 최대 1200 미만)는 Gemini 에 보내지 않고 다시 듣는다 (잡음에 "다시 말씀해 주세요" 하던 문제).
+//  - "네", "응" 같은 짧은 말도 받아 적게 지시한다. 두드림, 손뼉처럼 말이 아닌 소리는 Gemini 가 "들은말: 없음" 으로 답하고,
+//    로봇은 아무 말 없이 다시 듣는다 (보드는 크기, 길이만으로 짧은 말과 두드림을 구별하기 어렵다).
 //
 // chatbot/llm/llm.ino 의 대화 흐름을 Otto 에 옮긴 것이다.
 //  - 웹의 [AI 대화] 버튼이 보내는 lm 명령(v=1 켜기 / v=0 끄기)으로 켜고 끈다.
@@ -246,6 +250,8 @@ int chatNoiseFloor = 0;          // 주변 소음 크기 (대화하는 동안 �
 volatile bool chatThinking = false; // 말이 끝나고 대답을 기다리는 중 (생각하는 눈, eyes.ino)
 extern volatile int chatPreState; // 아래 "미리 연결하기" 에서 정의한다
 #define THINK_SOUND_PATH "/think1.wav" // 생각 소리 "음~?" (대화를 켤 때 없으면 만든다)
+#define SHORT_NOISE_MS 1200   // 이보다 짧고
+#define SHORT_NOISE_PEAK 1200 // 가장 큰 소리도 이보다 작으면 잡음으로 보고 보내지 않는다 (말은 작게 해도 1500 안팎, 잡음은 1000 안팎)
 #define SILENCE_KEEP_BYTES (SAMPLE_RATE * 2 / 5) // 끝 무음은 0.2초만 남기고 잘라서 보낸다 (올리는 양을 줄인다)
 
 // ── 응답 시간 재기 (시리얼 모니터의 [시간] 줄) ──
@@ -560,6 +566,13 @@ size_t chatRecordAudio() {
     Serial.println("[녹음 취소] 짧은 노이즈로 판단되어 무시합니다.");
     return 0;
   }
+  // 짧고 작은 소리(물건 소리, 기침 등)도 보내지 않는다. Gemini 는 "다시 말씀해 주세요" 만 하고 1~4초를 기다리게 한다.
+  // 녹음 길이에는 말 끝을 보는 0.75초가 들어 있어서 1.2초면 실제 소리는 약 0.45초다.
+  unsigned long recMs = millis() - recStart;
+  if (endedBySilence && recMs < SHORT_NOISE_MS && peak < SHORT_NOISE_PEAK) {
+    Serial.printf("[녹음 취소] 짧고 작은 소리(%.1f초, 최대 %d)라 보내지 않고 다시 듣습니다.\n", recMs / 1000.0, peak);
+    return 0;
+  }
 
   lightChatColor(false); // 녹음이 끝났다: 빨간색 (AI 가 생각하고 답하는 동안)
   chatThinking = true;   // 생각하는 눈 (eyes.ino)
@@ -851,7 +864,10 @@ String chatGeminiTalk(size_t b64Len, String &heard, bool &ok) {
                 "사용자는 한국어 음성으로 말합니다. 친절하고 유쾌한 한국어로 2~3문장 이내로 간략하게 대답하세요. "
                 "반드시 두 줄로만 출력하세요. 첫 줄은 '들은말: ' 뒤에 사용자가 말한 내용을 그대로 받아 적고, "
                 "둘째 줄은 '대답: ' 뒤에 당신의 대답을 쓰세요. "
-                "소리가 말이 아니거나 알아들을 수 없으면 '들은말:' 한 줄만 비워서 출력하세요.\"}]"
+                "'네', '응', '아니' 처럼 아주 짧은 말도 그대로 받아 적고 대답하세요. "
+                "말소리가 없고 두드리는 소리, 손뼉, 물건 소리, 잡음뿐이면 '들은말: 없음' 한 줄만 출력하세요. "
+                "사람 목소리가 조금이라도 들리면 '없음'을 쓰지 말고 들린 대로 받아 적으세요. "
+                "말소리는 있는데 알아들을 수 없으면 '들은말:' 한 줄만 비워서 출력하세요.\"}]"
                 "},"
                 "\"contents\":[";
   for (int i = 0; i < chatHistoryCount; i++) {
@@ -891,6 +907,15 @@ String chatGeminiTalk(size_t b64Len, String &heard, bool &ok) {
     if (ai >= 0)
       reply = chatCleanLabel(text.substring(ai + strlen("대답")));
     // 대답 이름표가 없거나("들은말"만 왔다) 들은 말이 비었으면 = 알아듣지 못했다
+  }
+  // "들은말: 없음" = 말이 아닌 소리(두드림, 손뼉 등). 아무 말 없이 다시 듣는다 (chatStep).
+  String h = heard;
+  h.replace("(", ""); h.replace(")", ""); h.replace(".", ""); h.trim();
+  if (h == "없음") {
+    Serial.println("[AI] 말이 아닌 소리로 판단: 대답하지 않고 다시 듣습니다.");
+    heard = "";
+    ok = false;
+    return "[잡음]";
   }
   if (reply.length() == 0 || (hi >= 0 && heard.length() == 0)) {
     Serial.printf("[AI] 형식에 맞는 대답이 없어 인식 실패로 처리: \"%s\"\n", text.substring(0, 100).c_str());
@@ -1112,6 +1137,11 @@ void chatStep() {
     Serial.println("[AI 답변] " + answer);
     if (!chatWant)
       break;
+    if (answer == "[잡음]") { // 말이 아닌 소리: "잘 들리지 않았습니다" 를 말하지 않고 바로 다시 듣는다
+      chatState = CHAT_RECORDING;
+      Serial.println("[AI 대화] 다음 질문을 말씀해 주세요...");
+      break;
+    }
 
     if (ok)
       chatPublishLog(userText, answer); // 웹 화면에 대화 기록을 보여준다
