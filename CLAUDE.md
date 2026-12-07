@@ -3,6 +3,7 @@
 이 저장소는 i2r 보드(IoT PLC i2r-02/03/04, Otto)와 같은 i2r 프로토콜로 동작하는 서버 쪽 프로그램입니다.
 i2r 전체 안내판(다른 키트, 작업 폴더, i2r 스킬)은 https://raw.githubusercontent.com/kdi6033/i2r/main/AGENTS.md 에 있습니다.
 폴더는 `protocol.md`(프로토콜 원본), `sim/`(시뮬레이터), 그리고 연결 방식 세 가지 `standalone/`(보드 혼자, ✅), `local/`(현장 서버, 만드는 중), `aws/`(아마존, 만드는 중)입니다.
+라이브러리 층 구조, 브리지, AWS 설치 결정과 할 일은 [docs/architecture.md](docs/architecture.md)에 있습니다. 구조를 바꾸거나 브리지, `aws/` 작업을 시작하기 전에 먼저 읽습니다.
 사용자가 보드 웹 제어, 스케줄, 입력 규칙, 센서 트리거가 있는 PLC 프로그램을 만들려고 하거나, Otto 로봇을 휴대폰으로 조종하려 하거나, "업데이트해 줘"라고 하면 10장을 먼저 읽습니다.
 
 사용자는 보통 이렇게 말합니다.
@@ -153,6 +154,7 @@ standalone을 쓰는 사용자(보드, `my_sketches/`)라면 10.4장 순서대�
 | `standalone/README.md` | standalone 설명 (쓰는 법, 화면, 동작 방식, 웹 API, 컴파일) |
 | `standalone/CLAUDE.md` | 학생 요구를 분석해 standalone으로 프로그램 만드는 순서, 코드 지도 |
 | `standalone/i2r-otto/` | ① Otto 로봇 혼자 동작: `http://otto.local`, i2r.link 로봇 화면의 모든 기능. 설명은 `standalone/i2r-otto/README.md` |
+| `docs/architecture.md` | 라이브러리 층(I2R_IoT, 브리지, I2R_Rules), AWS 기본 설치 결정, 할 일, 결정 기록 |
 | `sim/firmware/` | 가상보드 프로그램 .bin (I2R_IoT 02_PLC_Simulator, i2r-02/03/04)과 `manifest.json`. I2R_IoT, I2R_PLC가 바뀌면 `python sim/firmware/build_firmware.py`로 다시 만들고 커밋 |
 
 ## 9. 프로토콜 (`protocol.md`)

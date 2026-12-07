@@ -209,6 +209,10 @@ def run(p):
     rows = sch_lines()
     check("sch delete → 한 줄 빠짐", len(rows) == 2, f"{len(rows)}줄")
 
+    p.send({"c": "sch", "o": "insert", "m": p.mac, "pi": pi, "start": 10800, "end": 10800, "rm": "daily"})
+    e = p.wait(lambda j: j.get("c") == "err" and j.get("re") == "sch")
+    check("sch 시작 = 끝 → err bad_v", e is not None and e.get("code") == "bad_v")
+
     p.send({"c": "sch", "o": "deleteAll", "m": p.mac, "pi": pi})
     time.sleep(0.5)
     p.send({"c": "sch", "o": "list", "m": p.mac, "pi": pi})

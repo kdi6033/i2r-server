@@ -406,6 +406,8 @@ class VirtualBoard:
             day_sec = lambda x: _is_int(x) and 0 <= x < 86400
             if not day_sec(start) or not day_sec(end) or rm not in ("daily", "weekly"):
                 return self._err("sch", "bad_v", mid)
+            if start == end:                 # 시작 = 끝은 실수로 보고 막는다 (하루 종일 켜짐이 되지 않게)
+                return self._err("sch", "bad_v", mid)
             if rm == "weekly":
                 days = dw if isinstance(dw, list) else [dw]
                 if not days or not all(_is_int(d) and 0 <= d <= 6 for d in days):
