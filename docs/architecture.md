@@ -95,23 +95,31 @@ i2r 라이브러리를 어떻게 나누는지, AWS 서버를 어떻게 설치하
 - `library.properties`에 `depends=I2R_IoT (>=0.3.0)`을 더합니다. 그러면 라이브러리 매니저가 I2R_IoT도 함께 설치하자고 묻습니다.
 - 브리지는 I2R_IoT 0.3.0의 `I2R_Link` API(`setBoard`, `addSensor`, `onState`, `onCommand`, `sendState`, `sendErr`, `send`, `markDirty`)를 씁니다.
 
-#### `I2R_PLC_IoT.h` (i2r-02/03/04) 🛠️
+#### `I2R_PLC_IoT.h` (i2r-02/03/04) 🛠️ (설계 확정 2026-12-07, 코드 전)
 
 | 방향 | 내용 |
 |---|---|
-| 들어옴 | `so` → `plc.output()`. `bio`, `sch`, `bs` → `I2R_Rules`의 추가, 목록, 삭제, 보정. 엔진 결과(`I2R_Result`)를 protocol.md 오류 이름(`bad_n`, `bad_v`, `bad_si`, `full`)으로 바꿔 답함 |
-| 나감 | 입력, 출력, 온습도가 바뀌면 `st`. 다른 보드를 켜는 규칙이면 같은 그룹의 그 보드에 `so` |
-| 그 밖 | 규칙을 보드 저장소에 저장하고 켤 때 불러오기. I2R_IoT의 시각을 엔진 시계(`setClock`)로 넘기기. `hello`, `gs`에 보드 종류와 입출력 개수 담기 |
+| 들어옴 | `so` → `plc.output(n+1, v, d)`. `bio`, `sch`, `bs` → `I2R_Rules`의 추가, 목록, 삭제, 보정. 값 검사 순서와 오류 이름은 시뮬레이터 `board.py`와 같게 (`bad_o` → `bad_n` → `bad_v` → `full`). 여러 개를 넣는 insert(`ps` 여러 개, 매주 여러 요일)는 남은 칸을 먼저 세어 **전부 넣거나 하나도 안 넣음** |
+| 나감 | 입력, 출력, 온습도가 바뀌면 **상태 메시지**(`c` 없음, I2R_Link가 보냄). 온습도는 **보정된 값**(`rules.value`). 다른 보드를 켜는 규칙이면 `so`를 **in 토픽**으로 (protocol.md 8장) |
+| 목록 | 한 줄씩 대기열에 넣고 `update()`가 0.2초마다 보냄. `delay()` 없음 |
+| 시계 | `rules.setClock()`에 I2R_Time. 시간이 맞지 않으면 시간표는 쉼 |
+| 저장 | NVS(Preferences) 자리 `i2r_rules`에 bio, 시간표, 센서 규칙, 보정값을 고정 크기로. `onChange` 2초 뒤 한 번 저장, 켤 때 `restore...`로 번호 그대로 되살림 |
+| 센서 없는 보드 | i2r-02, i2r-04에 `bs`가 오면 `bad_ts` |
+| 번호 | JSON 0부터 ↔ 엔진 1부터 바꾸기는 브리지만 함. 대상 MAC이 비었거나 이 보드면 이 보드 출력 (`rules.setSelf`) |
 
-쓰는 모습 (이름은 바뀔 수 있음):
+쓰는 모습:
 ```cpp
-#include <I2R_PLC_IoT.h>
-I2R_PLC     plc;
+#include <I2R_PLC_IoT.h>      // I2R_PLC, I2R_Rules, I2R_IoT를 모두 불러옴
+I2R_PLC     plc(I2R_03);
 I2R_Rules   rules(plc);
 I2R_PLC_IoT iot(plc, rules);
 void setup() { iot.begin(); }
-void loop()  { iot.update(); }
+void loop()  { iot.update(); }   // plc → rules → 시간 → 통신 순서로 모두 돌림. plc.update()를 따로 부르지 않음
 ```
+- 더 쓰는 사람용: `iot.net()`, `iot.link()`, `iot.time()`, `iot.setVersion()`, `iot.setLed(false)`.
+- 함께 바꾸는 것: I2R_PLC `library.properties`(`depends=I2R_IoT (>=0.3.0)`, 1.1.0), 예제 `PLC_IoT`, README. `rules-engine` 브랜치에서 만들고 1-4 출시 때 main에 합침.
+- protocol.md도 함께 고침 (board.py, test_protocol.py와 한 커밋): 6.3, 6.4에 "보드에 저장", 6.4에 "센서 없는 보드는 `bad_ts`".
+- I2R_IoT 예제 `02_PLC_Simulator`는 그대로 두고, 1.1.0 출시 뒤 "규칙까지 쓰려면 I2R_PLC의 `PLC_IoT`" 안내만 더함.
 
 #### `OttoI2R_IoT.h` (Otto I2R) 🛠️
 
@@ -233,3 +241,7 @@ HTTP만 쓰면 이렇게 됩니다 (알고 받아들인 것):
 | 2026-12-07 | AWS: Wi-Fi 정보를 MQTT 계정으로 쓰지 않음 |
 | 2026-12-07 | AWS: 브라우저 AWS 로그인(방법 A)으로 EC2까지 Claude가 만듦 |
 | 2026-12-07 | 브리지는 헤더 전용, `depends=I2R_IoT` |
+| 2026-12-07 | PLC 브리지: bio, 시간표, 센서 규칙, 보정값 모두 NVS에 저장 (v2.0과 같음) |
+| 2026-12-07 | PLC 브리지: 센서 없는 i2r-02, i2r-04의 `bs`는 `bad_ts` |
+| 2026-12-07 | PLC 브리지: `iot.update()` 하나가 plc, rules, 통신을 모두 돌림 |
+| 2026-12-07 | I2R_IoT `02_PLC_Simulator`는 두고 안내만 더함 |

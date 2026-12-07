@@ -262,6 +262,7 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto)와 서버, 웹, 시뮬레이터가 MQTT�
 
 - 시간대에 **들어가는 순간** 켜고, **벗어나는 순간** 끕니다 (그 사이 사람이 바꾼 출력은 건드리지 않음).
 - 시각은 보드 시계(NTP 또는 `st`) + `tz`.
+- 시간표는 보드에 저장되어 껐다 켜도 남습니다 (v2.0과 같음). 시뮬레이터 가상 보드는 메모리에만 둡니다.
 
 **전체 이름 ↔ 축약** (매주 월, 수 9:00 ~ 17:00 출력 1 켜기)
 ```
@@ -282,7 +283,7 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto)와 서버, 웹, 시뮬레이터가 MQTT�
 
 | 필드 | 내용 |
 |---|---|
-| `ts` | 센서: `"temp"`, `"humi"` (`"temperature"`, `"humidity"`도 받음). 다른 값이면 `bad_ts` |
+| `ts` | 센서: `"temp"`, `"humi"` (`"temperature"`, `"humidity"`도 받음). 다른 값이면 `bad_ts`. 온습도 센서가 없는 보드(i2r-02, i2r-04)는 모든 `bs`에 `bad_ts` |
 | `tr` | `1` = **올라갈 때** (값이 `tv` 아래에서 `tv` 이상이 되는 순간), `0` = **내려갈 때** (`tv` 위에서 `tv` 이하가 되는 순간) |
 | `tv` | 기준 값 (-40 ~ 100) |
 | `d`, `du` | bio와 같음 (지연, 동작 시간) |
@@ -292,6 +293,7 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto)와 서버, 웹, 시뮬레이터가 MQTT�
 
 - 처음 값은 -1로 봅니다. 그래서 등록할 때 이미 `tv` 이상이면 "올라갈 때" 규칙이 곧바로 실행됩니다 (v2.0과 같음).
 - `o:"calibration"`도 받습니다.
+- 센서 규칙과 보정값은 보드에 저장되어 껐다 켜도 남습니다 (v2.0과 같음). 시뮬레이터 가상 보드는 메모리에만 둡니다.
 
 **전체 이름 ↔ 축약** (온도가 30도 이상으로 올라가면 출력 1 켜기)
 ```
@@ -473,7 +475,7 @@ python sim.py --server test.mosquitto.org --boards 2          # 가상 보드 �
 python test_protocol.py --server test.mosquitto.org --group <그룹> --mac <MAC>
 ```
 
-`test_protocol.py`는 이 문서의 규칙 27개를 확인합니다. 가상 보드는 27/27이 정답입니다.
+`test_protocol.py`는 이 문서의 규칙 27개를 확인합니다. 가상 보드는 27/27이 정답입니다 (센서가 없는 `--kind i2r-02`, `i2r-04`는 bs 시험이 `bad_ts` 하나로 바뀌어 24/24).
 
 | 장 | 시험 |
 |---|---|
@@ -482,7 +484,7 @@ python test_protocol.py --server test.mosquitto.org --group <그룹> --mac <MAC>
 | 1.2, 7 | `id` → 같은 `id`, 모르는 명령 → `unknown`, `fr`이 자기 MAC → 무시 |
 | 6.2 | `bio` insert → list 한 줄, delete, deleteAll |
 | 6.3 | `sch` insert → 목록, weekly 요일 2개 → 2줄 더, delete, 시작 = 끝 → `bad_v`, deleteAll |
-| 6.4 | `bs` insert → list 한 줄, delete, deleteAll, `cali v=25` → 상태 온도 25.0 |
+| 6.4 | `bs` insert → list 한 줄, delete, deleteAll, `cali v=25` → 상태 온도 25.0. 센서 없는 보드(i2r-02, i2r-04)는 대신 `bs` → `bad_ts` 하나 |
 
 실제 보드를 시험할 때는 **릴레이에 아무것도 연결하지 않습니다** (출력을 켜고 끕니다). 시험은 보드의 규칙 목록을 지우고 온도 보정을 바꿉니다.
 
@@ -495,3 +497,4 @@ python test_protocol.py --server test.mosquitto.org --group <그룹> --mac <MAC>
 | 2026-11-20 | 1 | 처음 만듦. i2r README 5장(v2.0), i2r.md 5.5(여러 보드 규칙), 시뮬레이터 `board.py`, I2R_IoT 0.2.2를 한 곳으로 모음 |
 | 2026-12-04 | 1 | 10장 Otto에 `gm`(AI 모델 바꾸기) 더함. i2r-otto standalone-0.1.9, 공식 Otto 펌웨어 2.3부터 |
 | 2026-12-06 | 1 | 6.2 bio 규칙은 보드에 저장 (v2.0과 같게 문장을 바로잡음). 6.3 `start` = `end`는 `bad_v` (시험 27개). 6.1 다시 온 `so`는 이전 유지 시간을 취소 (I2R_PLC 규칙 엔진 `I2R_Rules`와 같게) |
+| 2026-12-07 | 1 | 6.3 시간표, 6.4 센서 규칙과 보정값도 보드에 저장 (v2.0과 같게 문장을 바로잡음). 6.4 센서 없는 보드(i2r-02, i2r-04)는 `bs`에 `bad_ts`, 상태와 hello에 온습도 없음 (시뮬레이터도 같게) |

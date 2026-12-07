@@ -260,6 +260,11 @@ def run(p):
                   f"보정 전 {before}")
             p.send({"c": "bs", "o": "cali", "m": p.mac, "ts": "temp", "v": before})   # 되돌리기
             p.wait(lambda j: "temp" in j and "out" in j)
+    else:
+        # 센서가 없는 보드(i2r-02, i2r-04)는 bs에 bad_ts로 답한다
+        p.send({"c": "bs", "o": "list", "m": p.mac, "ts": "temp"})
+        e = p.wait(lambda j: j.get("c") == "err" and j.get("re") == "bs")
+        check("센서 없는 보드 bs → err bad_ts", e is not None and e.get("code") == "bad_ts")
 
     p.cli.publish(p.topic_in, json.dumps({"c": "so", "m": p.mac, "fr": p.mac, "n": 0, "v": 1}))
     time.sleep(1.0)

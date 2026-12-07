@@ -78,6 +78,7 @@ class VirtualBoard:
         self.mac = mac
         self.group = group
         self.kind = kind
+        self.has_sensor = kind == "i2r-03"   # 온습도 센서는 i2r-03에만 있다 (i2r-02, i2r-04의 bs는 bad_ts)
         self.ports = ports
         self.server = server
         self.port = port
@@ -219,9 +220,9 @@ class VirtualBoard:
                     self._run_rule(r)
             self._run_schedule(now)
             self._run_sensor_rules(now)
-            if self.last_sent_temp is not None and abs(self.sensor_value("temp") - self.last_sent_temp) >= TEMP_STEP:
+            if self.has_sensor and self.last_sent_temp is not None and abs(self.sensor_value("temp") - self.last_sent_temp) >= TEMP_STEP:
                 self._mark_dirty()
-            if self.last_sent_humi is not None and abs(self.sensor_value("humi") - self.last_sent_humi) >= 1.0:
+            if self.has_sensor and self.last_sent_humi is not None and abs(self.sensor_value("humi") - self.last_sent_humi) >= 1.0:
                 self._mark_dirty()
             if not self.connected:
                 return
@@ -242,7 +243,7 @@ class VirtualBoard:
         self.log(self, "info", f"접속됨 {self.server}:{self.port}")
         self._send({"c": "lw", "on": 1})
         self._send({"c": "hello", "t": self.kind, "pv": PROTOCOL_VERSION, "ver": SIM_VERSION,
-                    "in": self.ports, "out": self.ports, "sensors": ["temp", "humi"], "sim": 1})
+                    "in": self.ports, "out": self.ports, "sensors": ["temp", "humi"] if self.has_sensor else [], "sim": 1})
         with self.lock:
             self._send_state()
 
@@ -473,7 +474,7 @@ class VirtualBoard:
         ts = SENSOR_ALIAS.get(j.get("ts"), j.get("ts"))
         if o not in ("insert", "list", "delete", "deleteAll", "cali"):
             return self._err("bs", "bad_o", mid)
-        if ts not in SENSORS:
+        if ts not in SENSORS or not self.has_sensor:
             return self._err("bs", "bad_ts", mid)
         if o == "insert":
             self._bs_insert(j, ts, mid)
@@ -554,8 +555,10 @@ class VirtualBoard:
             self.dirty_since = time.time()
 
     def _state(self):
-        s = {"m": self.mac, "in": list(self.inp), "out": list(self.out), "t": self.kind,
-             "e": self.group, "temp": self.sensor_value("temp"), "humi": self.sensor_value("humi")}
+        s = {"m": self.mac, "in": list(self.inp), "out": list(self.out), "t": self.kind, "e": self.group}
+        if self.has_sensor:                  # 센서가 없는 보드는 온습도를 넣지 않는다
+            s["temp"] = self.sensor_value("temp")
+            s["humi"] = self.sensor_value("humi")
         return s
 
     def _send_state(self, mid=None):
