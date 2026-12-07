@@ -24,7 +24,7 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto)와 서버, 웹, 시뮬레이터가 MQTT�
 | 시뮬레이터 가상 보드 (정답) | `sim/board.py` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | I2R_IoT 예제 `02_PLC_Simulator` (예전 `02_SimCheck`) | I2R_IoT `examples/02_PLC_Simulator` | ✅ | ✅ | ❌ `err unknown` | ❌ | ❌ |
 | 공식 펌웨어 v2.0 (i2r.link) | i2r-02/03/04 `board-i2r-0x` | 일부 (11장) | ✅ | ✅ | ✅ | ✅ |
-| Otto | otto 키트 | 10장 | | | | |
+| Otto | i2r.link 2.4, standalone-0.1.11 | 10장 | | | | |
 
 ### 0.3 번호 규칙 (가장 많이 틀리는 곳)
 
@@ -420,21 +420,49 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto)와 서버, 웹, 시뮬레이터가 MQTT�
 
 ## 10. Otto 명령 (초안)
 
-Otto I2R 로봇(`"t":"i2r-otto"`)은 같은 토픽, 같은 봉투를 쓰고 아래 명령을 더합니다. **아직 초안**이고 공식 펌웨어(i2r.link) 기준으로 쓰여 있습니다. 자세한 형식은 [otto/docs/protocol.md](https://github.com/kdi6033/otto/blob/main/docs/protocol.md)에 있습니다.
+Otto I2R 로봇(`"t":"i2r-otto"`)은 같은 봉투(`c`, `m`)를 쓰고 아래 명령을 더합니다. **아직 초안**입니다.
+아래 표는 실제 펌웨어 두 가지에 맞춘 것입니다 (2026-12-07 확인).
+
+| 펌웨어 | 받는 길 | 답이 나가는 길 |
+|---|---|---|
+| i2r.link 공식 2.4 (`i2r_link/i2r-otto`) | MQTT `i2r/{이메일}/in`, USB 시리얼, BLE(`si`만) | MQTT `i2r/{이메일}/out` (USB로 온 명령은 시리얼) |
+| standalone-0.1.11 (`standalone/i2r-otto`) | 웹 `POST /cmd`, USB 시리얼 | 웹 `GET /ev` (화면이 0.5초마다 가져감), 시리얼 |
+
+### 10.1 명령 (→ 로봇)
+
+| `c` | 내용 | 주요 필드 |
+|---|---|---|
+| `ot` | 동작 실행 (걷기, 굴리기, 미끄러짐, 댄스, 순찰 등) | `a` 동작 코드, `du` 초(`0` = 멈출 때까지), `sp` 속도 40~200(%) |
+| `oc` | 보정 (굴림, 걷기) | `a`: `get`, `set`, `save`, `clear`, `restore`, `p0`, `p90` |
+| `ol` | 조명, LED 데모 | `ef`: `sd`(한 색, `co`), `demo`, `off`, `get`. `br` 밝기 0~255 |
+| `lm` | AI 대화 켜기, 끄기 | `v`: `1` / `0` |
+| `ak` | Gemini API 키 저장, 삭제, 상태 | |
+| `gm` | Gemini 모델 이름 바꾸기 | `md` (보드에 저장, `""`이면 기본 `gemini-3.5-flash-lite`). 답에 지금 `md` |
+| `ck` | OLED 큰 시계 | `a`: `on`, `off`, `get` |
+| `rd` | 인터넷 라디오 | `a`: `play`, `stop`, `vol`, `get` |
+| `sk` | 말하기, 책읽기 (Google TTS) | `a`: `start`(`sx` 문장, `sw` 간격, `sq` 횟수, `vl` 크기), `stop`, `vol`, `get` |
+| `mu` | 내 음악 (USB로 저장한 mp3) | `a`: `put`(USB만), `play`, `stop`, `vol`, `del`, `list`, `get` |
+| `os` | 예약 | `a`: `get`, `set`(`tx` 예약 목록) |
+| `gs`, `st`, `si` | 공통 명령 (5장) | standalone은 `gs` 대신 웹 `/info`를 씁니다 |
+
+### 10.2 로봇이 보내는 알림 (로봇 →)
 
 | `c` | 내용 |
 |---|---|
-| `ot` | 동작 실행 (걷기, 돌기, 춤 등. `a` = 동작 코드) |
-| `oq` | 동작 연속 실행 |
-| `oc` | 보정 (굴림, 걷기) |
-| `ol` | LED |
-| `lm`, `lt`, `lq`, `lr` | LLM 대화 (모드, 말하기, 질문, 대화 기록 알림) |
-| `ak` | Gemini API 키 저장, 삭제, 상태 |
-| `gm` | Gemini 모델 이름 바꾸기 (`md`, 보드에 저장, `""`이면 기본 `gemini-3.5-flash-lite`. 답에 지금 `md`) |
-| `rd` | 인터넷 라디오 |
-| `mu` | 내 음악 (USB로 저장한 mp3) |
+| `lr` | AI 대화 한 번의 기록: `us` 내 말, `tx` 로봇 답 |
+| `sk` | 말하기가 정한 횟수를 다 읽음: `{"c":"sk","a":"done"}` |
+| 각 명령 이름 | 명령의 답: `ok`(1/0), 실패하면 `err` |
 
-OttoI2R이 I2R_IoT를 쓰는 버전(`OttoI2R_IoT.h`)을 만들 때, 위 명령을 **이 파일로 옮기고** 시뮬레이터와 시험에도 더합니다. 그때까지는 Otto 문서를 따릅니다.
+### 10.3 계획만 있는 명령 (아직 펌웨어에 없음)
+
+| `c` | 내용 |
+|---|---|
+| `oq` | 동작 연속 실행 |
+| `lt` | 문장을 그대로 음성으로 말하기 (지금은 `sk`가 같은 일을 함) |
+| `lq` | 글로 쓴 질문을 AI에 보내고 답을 음성으로 |
+
+자세한 형식(동작 코드 표 등)은 [otto/docs/protocol.md](https://github.com/kdi6033/otto/blob/main/docs/protocol.md)에 있습니다.
+OttoI2R이 I2R_IoT를 쓰는 버전(`OttoI2R_IoT.h`)을 만들 때, 위 명령을 **이 파일로 모두 옮기고** 시뮬레이터와 시험에도 더합니다. 그때까지는 Otto 문서를 따릅니다.
 
 ---
 
@@ -496,5 +524,6 @@ python test_protocol.py --server test.mosquitto.org --group <그룹> --mac <MAC>
 |---|---|---|
 | 2026-11-20 | 1 | 처음 만듦. i2r README 5장(v2.0), i2r.md 5.5(여러 보드 규칙), 시뮬레이터 `board.py`, I2R_IoT 0.2.2를 한 곳으로 모음 |
 | 2026-12-04 | 1 | 10장 Otto에 `gm`(AI 모델 바꾸기) 더함. i2r-otto standalone-0.1.9, 공식 Otto 펌웨어 2.3부터 |
+| 2026-12-07 | 1 | 10장 Otto 표를 실제 펌웨어(i2r.link 2.4, standalone-0.1.11)에 맞춤: 받는 길, `ck` `sk` `os` 더하고 필드 적음, 로봇이 보내는 알림(`lr`, `sk done`), 아직 없는 `oq` `lt` `lq`는 계획으로 나눔. 문서만 고침 (Otto는 시뮬레이터 밖) |
 | 2026-12-06 | 1 | 6.2 bio 규칙은 보드에 저장 (v2.0과 같게 문장을 바로잡음). 6.3 `start` = `end`는 `bad_v` (시험 27개). 6.1 다시 온 `so`는 이전 유지 시간을 취소 (I2R_PLC 규칙 엔진 `I2R_Rules`와 같게) |
 | 2026-12-07 | 1 | 6.3 시간표, 6.4 센서 규칙과 보정값도 보드에 저장 (v2.0과 같게 문장을 바로잡음). 6.4 센서 없는 보드(i2r-02, i2r-04)는 `bs`에 `bad_ts`, 상태와 hello에 온습도 없음 (시뮬레이터도 같게) |

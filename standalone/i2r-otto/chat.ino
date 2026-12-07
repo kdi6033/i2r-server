@@ -28,6 +28,9 @@
 //  - 짧고 작은 소리(녹음 1.2초 미만, 최대 1200 미만)는 Gemini 에 보내지 않고 다시 듣는다 (잡음에 "다시 말씀해 주세요" 하던 문제).
 //  - "네", "응" 같은 짧은 말도 받아 적게 지시한다. 두드림, 손뼉처럼 말이 아닌 소리는 Gemini 가 "들은말: 없음" 으로 답하고,
 //    로봇은 아무 말 없이 다시 듣는다 (보드는 크기, 길이만으로 짧은 말과 두드림을 구별하기 어렵다).
+// standalone-0.1.11:
+//  - 대답 음성(TTS)이 끝나면 stopSong() 으로 TTS 연결을 닫는다. 열어 두면 TLS 가 내부 메모리를 붙잡는다
+//    (i2r.link 펌웨어 2.4 에서는 이 때문에 미리 연결이 실패했다. standalone 도 같이 맞춘다).
 //
 // chatbot/llm/llm.ino 의 대화 흐름을 Otto 에 옮긴 것이다.
 //  - 웹의 [AI 대화] 버튼이 보내는 lm 명령(v=1 켜기 / v=0 끄기)으로 켜고 끈다.
@@ -1175,8 +1178,7 @@ void chatStep() {
     bool finished = !chatAudio->isRunning();
     bool stalled = !finished && (millis() - lastAudioChange > timeoutLimit);
     if (finished || stalled) {
-      if (stalled)
-        chatAudio->stopSong();
+      chatAudio->stopSong(); // 끝났어도 TTS 연결(TLS)을 닫아 내부 메모리를 돌려준다 (0.1.11)
       tracking = false;
       chatState = CHAT_RECORDING; // 바로 다음 질문을 듣는다
       Serial.println("[AI 대화] 다음 질문을 말씀해 주세요...");
