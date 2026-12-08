@@ -42,19 +42,19 @@
 | 부분 | 함수, 이름 | 고칠 때 |
 |---|---|---|
 | 보드, 저장 자리 | `I2R_BOARD`, `NVS_NS="i2rweb"`, `MAX_RULES=40` | 보드는 폴더마다 정해져 있음 |
-| 저장 | `saveBio/saveSch/saveBs/saveCal/saveNames`, `loadAll()` | 새 설정을 저장하려면 `Preferences`로 같은 `i2rweb`에 키를 더하고 `loadAll()`에서 읽음 |
-| 입력 규칙 | `BioRule`, `bioUpdate()` | 입력이 바뀌는 순간 `plc.rising(n)`/`plc.falling(n)` |
-| 스케줄 | `SchSlot`, `schUpdate()` (0.5초마다, 시간을 알 때만) | 시각은 `itime.local(t)`, `itime.valid()` |
-| 센서 트리거 | `BsRule`, `bsUpdate()`, 보정 `cal[]`, `sensorValue(ts)` | 센서 값은 보정 포함 `sensorValue(0)` 온도, `(1)` 습도 |
-| 출력 실행 | `runTarget(n, v, du)` → `plc.output(n+1, v, du)` | **JSON은 0부터, I2R_PLC는 1부터** |
+| 규칙 엔진 | `I2R_Rules rules(plc)` (I2R_PLC 1.1.0 이상): 입력 규칙, 스케줄, 센서 트리거, 보정을 실행. `rules.update()` | 규칙의 동작은 엔진이 정함 (i2r.link 공식 펌웨어와 같음). 스케치에서 바꾸지 않음 |
+| 명령 → 엔진 | `cmdBio/cmdSch/cmdBs` → `rules.addInput/addSchedule/addSensor`, `remove…`, `clear…`, `inputAt/scheduleAt/sensorAt`(목록), `calibrate` | **JSON은 0부터, 엔진과 I2R_PLC는 1부터** (`port + 1`). 결과는 `ruleErr()`로 오류 코드 |
+| 저장 | `rules.onChange(onRulesChanged)` → `saveBio/saveSch/saveBs/saveCal`, `saveNames`. 부팅 때 `loadAll()`이 `restoreInput/addSchedule/restoreSensor/setOffset`으로 되살림 | 저장 모양 `BioRule`, `SchSlot`, `BsRule`은 0.1.1과 같게 둠 (바꾸면 저장된 규칙을 잃음) |
+| 시각, 센서 | `ruleClock()` (스케줄이 쓰는 지금 시각, 시간을 모르면 쉼), `sensorValue(ts)` = `rules.value()` (보정 포함) | 시각은 `itime.local(t)`, `itime.valid()`. 센서가 없는 보드는 `noSensor` |
+| 실행 기록 | `rules.onFire(onRuleFired)` | 규칙이 실행될 때 시리얼에 한 줄 |
 | 상태 (화면이 1초마다 읽음) | `fillState()` | 화면에 새 값을 보이려면 여기에 `s["키"]=값` 추가 |
 | 명령 처리 | `handleCmd()` → `cmdSo/cmdSt/cmdBio/cmdSch/cmdBs/cmdName` | 새 명령은 `cmdXxx()`를 만들고 `handleCmd()`에 한 줄. 잘못된 값은 `setErr(res, "xxx", "bad_v")` |
 | 웹 주소 | `setupWeb()`: `GET /`, `GET /state`, `POST /cmd`, `GET /logo.png` | 새 주소보다 `POST /cmd`의 새 명령을 권함 |
 | 시간 | `timeBegin()`, `timeUpdate()` (1시간마다 NTP, 10분마다 저장) | 인터넷이 없어도 보드 시계로 계속 |
 | Wi-Fi | `loadWifi()`, `applySi()` (USB·블루투스 `si`: SSID, PW만 저장), `wifiUpdate()`, `ble.ino` (Wi-Fi 정보가 없을 때만 블루투스 대기), `checkFactoryReset()` (버튼 짧게 Wi-Fi만, 3초 모두 지움) | 비밀번호를 코드에 적지 않음 (`secrets.h`) |
-| 반복 | `loop()`: `plc.update` → `timeUpdate` → `bioUpdate` → `schUpdate` → `bsUpdate` → 웹, 시리얼, LED | **`delay()`를 쓰지 않습니다.** 시간은 `millis()`로 잼 (웹이 멈춤) |
+| 반복 | `loop()`: `plc.update` → `timeUpdate` → `rules.update` → 웹, 시리얼, LED | **`delay()`를 쓰지 않습니다.** 시간은 `millis()`로 잼 (웹이 멈춤) |
 
-I2R_PLC 함수: `plc.input(n)`, `plc.rising(n)`, `plc.falling(n)`, `plc.output(n, ON, 초)`, `plc.output(n, ON, 지연초, 동작초)`, `plc.toggle(n)`, `plc.blink(n, 켜짐ms, 꺼짐ms)`, `plc.allOff()`, `plc.onDelay(n, ms)`, `plc.offDelay(n, ms)`, `plc.count(n)`, `plc.temperature()`, `plc.humidity()`, `plc.sensorOk()`. 자세히는 https://github.com/kdi6033/I2R_PLC
+I2R_PLC 함수: `plc.input(n)`, `plc.rising(n)`, `plc.falling(n)`, `plc.output(n, ON, 초)`, `plc.output(n, ON, 지연초, 동작초)`, `plc.toggle(n)`, `plc.blink(n, 켜짐ms, 꺼짐ms)`, `plc.allOff()`, `plc.onDelay(n, ms)`, `plc.offDelay(n, ms)`, `plc.count(n)`, `plc.temperature()`, `plc.humidity()`, `plc.sensorOk()`. 자세히는 https://github.com/kdi6033/I2R_PLC (규칙 엔진은 `I2R_Rules.h`)
 
 ### 웹 화면 (`page.h`, HTML·CSS·JS 한 파일)
 

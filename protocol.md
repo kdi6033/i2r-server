@@ -23,7 +23,8 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto)와 서버, 웹, 시뮬레이터가 MQTT�
 |---|---|:---:|:---:|:---:|:---:|:---:|
 | 시뮬레이터 가상 보드 (정답) | `sim/board.py` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | I2R_IoT 예제 `02_PLC_Simulator` (예전 `02_SimCheck`) | I2R_IoT `examples/02_PLC_Simulator` | ✅ | ✅ | ❌ `err unknown` | ❌ | ❌ |
-| 공식 펌웨어 v2.0 (i2r.link) | i2r-02/03/04 `board-i2r-0x` | 일부 (11장) | ✅ | ✅ | ✅ | ✅ |
+| 공식 펌웨어 (i2r.link) | i2r-02/03/04 새 펌웨어 2.1 (`i2r_link`, 규칙은 I2R_Rules). 예전 `board-i2r-0x` 2.0과 메시지, 저장 형식 같음 | 일부 (11장) | ✅ | ✅ | ✅ | ✅ |
+| standalone PLC | i2r-02/03/04 `standalone-0.1.2` (웹 `POST /cmd`, 시리얼. 규칙은 I2R_Rules) | gs, st, err (MQTT 없음) | ✅ | ✅ | ✅ | ✅ |
 | Otto | i2r.link 2.4, standalone-0.1.11 | 10장 | | | | |
 
 ### 0.3 번호 규칙 (가장 많이 틀리는 곳)
@@ -316,6 +317,8 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto)와 서버, 웹, 시뮬레이터가 MQTT�
 | `full` | 규칙 수 한계 (40) |
 | `unknown` | 모르는 명령 `c` |
 | `too_long` | 메시지가 512바이트를 넘음 (`re`는 `"?"`) |
+| `no_sensor` | `bs cali`인데 센서 값을 읽지 못해 보정할 수 없음 (standalone) |
+| `json` | JSON 객체가 아님 (`re`는 `"?"`). **웹(`POST /cmd`), 시리얼만**: 답을 꼭 돌려줘야 해서. MQTT에서는 3장대로 조용히 버립니다 |
 
 ---
 
@@ -468,7 +471,7 @@ OttoI2R이 I2R_IoT를 쓰는 버전(`OttoI2R_IoT.h`)을 만들 때, 위 명령�
 
 ## 11. 공식 펌웨어 v2.0 (i2r.link)과 다른 점
 
-판매된 보드의 공식 펌웨어(`board-i2r-0x` 2.0)와 i2r.link 웹이 쓰는 방식입니다. 이 문서(pv 1)는 v2.0과 **같은 자리, 같은 이름**을 쓰도록 만들었지만, 아래가 다릅니다.
+판매된 보드의 공식 펌웨어(`board-i2r-0x` 2.0, 새 펌웨어 2.1)와 i2r.link 웹이 쓰는 방식입니다. 2.1은 2.0과 메시지, 저장 형식이 같고 규칙 실행만 I2R_PLC의 `I2R_Rules`로 바뀌었습니다. 이 문서(pv 1)는 v2.0과 **같은 자리, 같은 이름**을 쓰도록 만들었지만, 아래가 다릅니다.
 
 | 항목 | pv 1 (I2R_IoT, 시뮬레이터) | v2.0 (i2r.link) |
 |---|---|---|
@@ -524,6 +527,7 @@ python test_protocol.py --server test.mosquitto.org --group <그룹> --mac <MAC>
 |---|---|---|
 | 2026-11-20 | 1 | 처음 만듦. i2r README 5장(v2.0), i2r.md 5.5(여러 보드 규칙), 시뮬레이터 `board.py`, I2R_IoT 0.2.2를 한 곳으로 모음 |
 | 2026-12-04 | 1 | 10장 Otto에 `gm`(AI 모델 바꾸기) 더함. i2r-otto standalone-0.1.9, 공식 Otto 펌웨어 2.3부터 |
+| 2026-12-08 | 1 | 7장에 `no_sensor`, `json` 더함 (standalone 펌웨어가 쓰던 코드. MQTT 규칙은 그대로라 시뮬레이터는 바꾸지 않음). standalone PLC 0.1.2부터 규칙을 I2R_Rules 엔진으로 실행. 0.2 표에 standalone PLC와 i2r.link 새 펌웨어 2.1을 적음 |
 | 2026-12-07 | 1 | 10장 Otto 표를 실제 펌웨어(i2r.link 2.4, standalone-0.1.11)에 맞춤: 받는 길, `ck` `sk` `os` 더하고 필드 적음, 로봇이 보내는 알림(`lr`, `sk done`), 아직 없는 `oq` `lt` `lq`는 계획으로 나눔. 문서만 고침 (Otto는 시뮬레이터 밖) |
 | 2026-12-06 | 1 | 6.2 bio 규칙은 보드에 저장 (v2.0과 같게 문장을 바로잡음). 6.3 `start` = `end`는 `bad_v` (시험 27개). 6.1 다시 온 `so`는 이전 유지 시간을 취소 (I2R_PLC 규칙 엔진 `I2R_Rules`와 같게) |
 | 2026-12-07 | 1 | 6.3 시간표, 6.4 센서 규칙과 보정값도 보드에 저장 (v2.0과 같게 문장을 바로잡음). 6.4 센서 없는 보드(i2r-02, i2r-04)는 `bs`에 `bad_ts`, 상태와 hello에 온습도 없음 (시뮬레이터도 같게) |

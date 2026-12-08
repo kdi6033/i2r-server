@@ -31,8 +31,10 @@
 //
 // [나눠 맡기]
 //   I2R_PLC   입력 읽기(떨림 제거), 릴레이, 자동 끄기, AHT21 온습도
+//   I2R_Rules 입력 규칙(bio), 스케줄(sch), 센서 트리거(bs), 보정 실행 (I2R_PLC 1.1.0 이상의 규칙 엔진.
+//             i2r.link 공식 펌웨어와 같은 엔진이라 규칙이 똑같이 동작한다)
 //   I2R_IoT   I2R_Time: NTP 시간, 시간대, 동기화(st)  /  I2R_Link: 값 검사 함수
-//   이 스케치  Wi-Fi 연결, 웹페이지(page.h), 입력 규칙, 스케줄, 센서 트리거, 이름 저장
+//   이 스케치  Wi-Fi 연결, 웹페이지(page.h), 명령 JSON ↔ 규칙 엔진, 규칙과 이름 저장(NVS)
 //
 // [명령 모양] i2r 프로토콜(https://github.com/kdi6033/i2r-server/blob/main/protocol.md)의
 //   so, bio, sch, bs, st와 같은 JSON을 웹에서 POST /cmd 로 보낸다. 나중에 MQTT로 옮기기 쉽다.
@@ -40,7 +42,7 @@
 //   insert, delete 뒤에도 목록을 돌려준다. 규칙, 스케줄, 보정, 이름은 보드에 저장되어 껐다 켜도 남는다.
 //   시리얼 모니터에 같은 JSON 한 줄을 넣어도 된다. 예: {"c":"so","n":0,"v":1}
 //
-// [필요한 라이브러리] I2R_PLC, I2R_IoT, ArduinoJson, PubSubClient (I2R_IoT가 함께 씀)
+// [필요한 라이브러리] I2R_PLC 1.1.0 이상(I2R_Rules), I2R_IoT 0.3.0 이상, ArduinoJson, PubSubClient (I2R_IoT가 함께 씀)
 // [보드 설정] ESP32 Dev Module, Flash 8MB, Partition: Huge APP
 //
 // [주의]
@@ -59,6 +61,7 @@
 #include <ArduinoJson.h>
 #include <I2R_IoT.h>
 #include <I2R_PLC.h>
+#include <I2R_Rules.h>
 #include "page.h"
 #include "logo.h"
 
@@ -78,17 +81,18 @@
 #define I2R_BOARD I2R_04  // 이 폴더의 보드 (i2r-04)
 #endif
 I2R_PLC plc(I2R_BOARD);
+I2R_Rules rules(plc);  // 입력 규칙, 스케줄, 센서 트리거, 보정 (규칙 엔진)
 I2R_Time itime;
 WebServer server(80);
 
 typedef I2R_Link L;   // 값 검사 함수(isInt, isNum, isOnOff ...)만 쓴다
 
 const char *GROUP = "standalone";            // i2r-server 그룹 (standalone, local, aws)
-const char *VERSION = "standalone-0.1.1";    // 버전에 그룹을 붙여, 같은 이름의 파일이어도 구별한다
+const char *VERSION = "standalone-0.1.2";    // 버전에 그룹을 붙여, 같은 이름의 파일이어도 구별한다
 const char *WIFI_NS = "i2riot";              // Wi-Fi 저장 자리 (I2R_IoT의 I2R_Net과 같음)
 String wifiSsid, wifiPw;                     // 실제로 쓰는 Wi-Fi (저장된 값 → 없으면 위 값)
 const char *NVS_NS = "i2rweb";      // 이 스케치의 저장 자리 (I2R_IoT, 공식 펌웨어와 겹치지 않음)
-const uint8_t MAX_RULES = 40;       // 입력 규칙, 스케줄, 센서 트리거 각각 최대 40개
+const uint8_t MAX_RULES = 40;       // 저장 칸 수 (규칙 엔진의 한계와 같음: 각각 최대 40개)
 const uint32_t MAX_SEC = 86400;     // 지연, 동작 시간 최대 (초)
 const uint8_t NAME_MAX_BYTES = 60;  // 이름 하나 최대 길이 (한글 약 20자)
 
@@ -107,46 +111,37 @@ String hostName = HOST_NAME;
 String names[1 + I2R_PLC::MAX_CH * 2];
 uint8_t nameCount() { return 1 + plc.inputCount() + plc.outputCount(); }
 
-// ---- 입력 규칙 (bio): 입력 in이 tr이 되는 순간 → d초 뒤 출력 n을 v로, 켰으면 du초 뒤 끄기 ----
-struct BioRule {
+// ---- 저장 모양 (NVS "i2rweb"). 0.1.1과 같은 모양이라 업데이트해도 저장된 규칙이 그대로 이어진다 ----
+// 규칙은 엔진(rules)이 가지고 실행한다. 이 구조체는 저장하고 되살릴 때만 쓴다.
+// 번호: 저장과 JSON은 0부터, 엔진은 1부터 (IN1 = 1)
+struct BioRule {    // 입력 규칙: 입력 in이 tr이 되는 순간 → d초 뒤 출력 n을 v로, 켰으면 du초 뒤 끄기
   uint16_t sI;      // 규칙 번호 (1부터, 보드가 정함)
   uint8_t in, tr;   // 입력 번호 (0부터), 트리거 (1 켜질 때, 0 꺼질 때)
   uint8_t n, v;     // 바꿀 출력 (0부터), 값
   uint32_t d, du;   // 지연, 동작 시간 (초)
-  bool wait;        // 지연 시간을 세는 중 (저장하지 않는 값)
-  uint32_t at;      // 지연을 시작한 millis()
+  bool wait;        // (쓰지 않음. 저장 모양을 지키려고 남김)
+  uint32_t at;
 };
-BioRule bio[MAX_RULES];
-uint8_t nBio = 0;
-uint16_t nextBio = 1;
-
-// ---- 스케줄 (sch): 출력 pi를 start~end(0시부터 센 초)에 켜기. 매주는 요일마다 한 줄 ----
-struct SchSlot {
+struct SchSlot {    // 스케줄: 출력 pi를 start~end(0시부터 센 초)에 켜기. 매주는 요일마다 한 줄
   uint8_t pi;       // 출력 번호 (0부터)
   uint8_t weekly;   // 0 매일, 1 매주
   int8_t dw;        // 요일 (0 일요일 ~ 6 토요일), 매일은 -1
   uint8_t pad;
   int32_t start, end;
 };
-SchSlot sch[MAX_RULES];
-uint8_t nSch = 0;
-bool schPrev[I2R_PLC::MAX_CH];  // 지난번에 스케줄 시간 안이었는지 (들어가고 나가는 순간만 출력을 바꿈)
-
-// ---- 센서 트리거 (bs): 값이 tv를 넘어 올라가거나(tr 1) 내려가는(tr 0) 순간 → 출력 n을 v로 ----
-struct BsRule {
+struct BsRule {     // 센서 트리거: 값이 tv를 넘어 올라가거나(tr 1) 내려가는(tr 0) 순간 → 출력 n을 v로
   uint16_t sI;      // 규칙 번호 (0부터, 보드가 정함)
   uint8_t ts, tr;   // 센서 (0 온도, 1 습도), 트리거
   uint8_t n, v;     // 바꿀 출력 (0부터), 값
   float tv;         // 기준 값
   uint32_t d, du;   // 지연, 동작 시간 (초)
-  float last;       // 지난번 값 (처음은 -1, 저장하지 않는 값)
+  float last;       // (쓰지 않음. 저장 모양을 지키려고 남김)
   bool wait;
   uint32_t at;
 };
-BsRule bs[MAX_RULES];
-uint8_t nBs = 0;
-uint16_t nextBs = 0;
-float cal[2] = {0, 0};  // 보정값: 보이는 값 = 측정값 + 보정값 (온도, 습도)
+static BioRule bioBuf[MAX_RULES];  // 저장, 되살리기에 쓰는 칸
+static SchSlot schBuf[MAX_RULES];
+static BsRule bsBuf[MAX_RULES];
 
 const char *TS_NAME[2] = {"temp", "humi"};
 
@@ -170,20 +165,84 @@ uint8_t loadBlob(Preferences &p, const char *key, T *arr) {
   return len / sizeof(T);
 }
 
+// 엔진의 규칙을 저장 모양으로 옮겨 저장한다 (규칙이 바뀔 때마다 rules.onChange 가 부름)
 void saveBio() {
-  saveBlob("bio", bio, nBio);
-  Preferences p;
-  if (p.begin(NVS_NS, false)) { p.putUShort("bioNext", nextBio); p.end(); }
+  uint8_t k = 0;
+  for (uint8_t in = 1; in <= plc.inputCount(); in++) {
+    I2R_InputRule r;
+    for (uint8_t i = 0; k < MAX_RULES && rules.inputAt(in, i, r); i++) {
+      BioRule &b = bioBuf[k++];
+      memset(&b, 0, sizeof(b));
+      b.sI = r.si;
+      b.in = in - 1;
+      b.tr = r.when ? 1 : 0;
+      b.n = r.target.out - 1;
+      b.v = r.target.on ? 1 : 0;
+      b.d = r.delaySec;
+      b.du = r.durSec;
+    }
+  }
+  saveBlob("bio", bioBuf, k);
 }
-void saveSch() { saveBlob("sch", sch, nSch); }
+
+void saveSch() {
+  uint8_t k = 0;
+  for (uint8_t out = 1; out <= plc.outputCount(); out++) {
+    I2R_Slot s;
+    for (uint8_t i = 0; k < MAX_RULES && rules.scheduleAt(out, i, s); i++) {
+      SchSlot &x = schBuf[k++];
+      memset(&x, 0, sizeof(x));
+      x.pi = out - 1;
+      x.weekly = s.weekday >= 0 ? 1 : 0;
+      x.dw = s.weekday;
+      x.start = s.startSec;
+      x.end = s.endSec;
+    }
+  }
+  saveBlob("sch", schBuf, k);
+}
+
 void saveBs() {
-  saveBlob("bs", bs, nBs);
-  Preferences p;
-  if (p.begin(NVS_NS, false)) { p.putUShort("bsNext", nextBs); p.end(); }
+  uint8_t k = 0;
+  for (uint8_t ts = 0; ts < 2; ts++) {
+    I2R_SensorRule r;
+    for (uint8_t i = 0; k < MAX_RULES && rules.sensorAt((I2R_Sensor)ts, i, r); i++) {
+      BsRule &b = bsBuf[k++];
+      memset(&b, 0, sizeof(b));
+      b.sI = r.si;
+      b.ts = ts;
+      b.tr = r.rising ? 1 : 0;
+      b.n = r.target.out - 1;
+      b.v = r.target.on ? 1 : 0;
+      b.tv = r.level;
+      b.d = r.delaySec;
+      b.du = r.durSec;
+      b.last = -1;
+    }
+  }
+  saveBlob("bs", bsBuf, k);
 }
+
 void saveCal() {
+  float cal[2] = {rules.offset(I2R_TEMP), rules.offset(I2R_HUMI)};
   Preferences p;
   if (p.begin(NVS_NS, false)) { p.putBytes("cal", cal, sizeof(cal)); p.end(); }
+}
+
+// 규칙 엔진이 규칙이나 보정값이 바뀌었다고 알리면 그 종류만 저장한다
+void onRulesChanged(I2R_RuleKind kind, uint8_t key) {
+  switch (kind) {
+    case I2R_KIND_INPUT: saveBio(); break;
+    case I2R_KIND_SCHEDULE: saveSch(); break;
+    case I2R_KIND_SENSOR: saveBs(); break;
+    case I2R_KIND_CAL: saveCal(); break;
+  }
+}
+
+// 규칙이 실행될 때 시리얼에 남긴다 (스케줄은 엔진이 알리지 않는다)
+void onRuleFired(I2R_RuleKind kind, uint16_t si, const I2R_Target &t) {
+  Serial.printf("[%s %u] → OUT%u %s\n", kind == I2R_KIND_INPUT ? "입력 규칙" : "센서 트리거", si, t.out,
+                t.on ? "켜기" : "끄기");
 }
 
 String defaultName(uint8_t i) {
@@ -202,8 +261,12 @@ void saveNames() {
   if (p.begin(NVS_NS, false)) { p.putString("names", s); p.end(); }
 }
 
+bool hasSensor() { return plc.board() == I2R_03; }
+
+// 저장된 이름, 규칙, 보정을 읽어 규칙 엔진에 되살린다. 이 보드와 맞지 않는 규칙은 엔진이 거절해 버려진다
 void loadAll() {
   for (uint8_t i = 0; i < nameCount(); i++) names[i] = defaultName(i);
+  rules.begin();
   Preferences p;
   if (!p.begin(NVS_NS, true)) return;  // 처음 켤 때는 저장 자리가 없다
   String s = p.getString("names", "");
@@ -215,116 +278,79 @@ void loadAll() {
       if (v.length()) names[i] = v;
     }
   }
-  nBio = loadBlob(p, "bio", bio);
-  nextBio = p.getUShort("bioNext", 1);
-  nSch = loadBlob(p, "sch", sch);
-  nBs = loadBlob(p, "bs", bs);
-  nextBs = p.getUShort("bsNext", 0);
+  uint8_t nBio = loadBlob(p, "bio", bioBuf);
+  uint8_t nSch = loadBlob(p, "sch", schBuf);
+  uint8_t nBs = loadBlob(p, "bs", bsBuf);
+  float cal[2] = {0, 0};
   if (p.getBytesLength("cal") == sizeof(cal)) p.getBytes("cal", cal, sizeof(cal));
   p.end();
 
-  // 저장된 값이 이 보드와 맞지 않으면 버린다 (다른 보드에서 쓰던 저장 자리 등)
-  uint8_t k = 0;
-  for (uint8_t i = 0; i < nBio; i++)
-    if (bio[i].in < plc.inputCount() && bio[i].n < plc.outputCount()) { bio[k] = bio[i]; bio[k].wait = false; k++; }
-  nBio = k;
-  k = 0;
-  for (uint8_t i = 0; i < nSch; i++)
-    if (sch[i].pi < plc.outputCount() && sch[i].start >= 0 && sch[i].start < 86400 && sch[i].end >= 0 && sch[i].end < 86400) sch[k++] = sch[i];
-  nSch = k;
-  k = 0;
-  for (uint8_t i = 0; i < nBs; i++)
-    if (bs[i].ts < 2 && bs[i].n < plc.outputCount()) { bs[k] = bs[i]; bs[k].last = -1; bs[k].wait = false; k++; }
-  nBs = k;
-  for (uint8_t i = 0; i < 2; i++) if (isnan(cal[i]) || fabsf(cal[i]) > 100) cal[i] = 0;
-}
-
-template <typename T>
-void removeAt(T *arr, uint8_t &count, uint8_t idx) {
-  for (uint8_t i = idx; i + 1 < count; i++) arr[i] = arr[i + 1];
-  count--;
-}
-
-// ======================================================================
-// 센서 값 (보정 포함)
-// ======================================================================
-bool hasSensor() { return plc.board() == I2R_03; }
-
-float sensorRaw(uint8_t ts) { return ts == 0 ? plc.temperature() : plc.humidity(); }
-float sensorValue(uint8_t ts) { return L::round1(sensorRaw(ts) + cal[ts]); }
-
-// ======================================================================
-// 규칙 실행
-// ======================================================================
-// 출력 n(0부터)을 v로. 켜면서 du초가 있으면 du초 뒤 저절로 끈다
-void runTarget(uint8_t n, uint8_t v, uint32_t du) {
-  plc.output(n + 1, v, v ? du : 0);
-}
-
-void bioUpdate() {
-  unsigned long now = millis();
-  for (uint8_t i = 0; i < plc.inputCount(); i++) {
-    bool r = plc.rising(i + 1), f = plc.falling(i + 1);
-    if (!r && !f) continue;
-    uint8_t val = r ? 1 : 0;
-    for (uint8_t k = 0; k < nBio; k++) {
-      // 입력이 트리거와 같아지면 지연을 처음부터 센다 (기다리는 중 다시 바뀌어도 처음부터)
-      if (bio[k].in == i && bio[k].tr == val) { bio[k].wait = true; bio[k].at = now; }
+  for (uint8_t i = 0; i < nBio; i++) {
+    const BioRule &b = bioBuf[i];
+    I2R_InputRule r;
+    r.si = b.sI;
+    r.in = b.in + 1;
+    r.when = b.tr;
+    r.delaySec = b.d;
+    r.durSec = b.du;
+    r.target = I2R_Target::local(b.n + 1, b.v);
+    r.waitSec = -1;
+    rules.restoreInput(r);
+  }
+  for (uint8_t i = 0; i < nSch; i++) {  // onChange 를 아직 걸지 않았으므로 되살리는 동안 저장하지 않는다
+    const SchSlot &x = schBuf[i];
+    if (x.start < 0 || x.end < 0) continue;
+    rules.addSchedule(x.pi + 1, x.start, x.end, x.weekly ? x.dw : -1);
+  }
+  if (hasSensor()) {
+    for (uint8_t i = 0; i < nBs; i++) {
+      const BsRule &b = bsBuf[i];
+      I2R_SensorRule r;
+      r.si = b.sI;
+      r.sensor = b.ts ? I2R_HUMI : I2R_TEMP;
+      r.rising = b.tr;
+      r.level = b.tv;
+      r.delaySec = b.d;
+      r.durSec = b.du;
+      r.target = I2R_Target::local(b.n + 1, b.v);
+      r.waitSec = -1;
+      if (b.ts < 2) rules.restoreSensor(r);
     }
-  }
-  for (uint8_t k = 0; k < nBio; k++) {
-    if (!bio[k].wait || now - bio[k].at < bio[k].d * 1000UL) continue;
-    bio[k].wait = false;
-    Serial.printf("[입력 규칙 %u] IN%u %s → OUT%u %s%s\n", bio[k].sI, bio[k].in + 1, bio[k].tr ? "켜짐" : "꺼짐",
-                  bio[k].n + 1, bio[k].v ? "켜기" : "끄기", (bio[k].v && bio[k].du) ? (" (" + String(bio[k].du) + "초)").c_str() : "");
-    runTarget(bio[k].n, bio[k].v, bio[k].du);
+    for (uint8_t i = 0; i < 2; i++)
+      if (!isnan(cal[i]) && fabsf(cal[i]) <= 100) rules.setOffset((I2R_Sensor)i, cal[i]);
   }
 }
 
-void schUpdate() {
-  static unsigned long last = 0;
-  if (millis() - last < 500) return;
-  last = millis();
-  if (!itime.valid()) return;  // 시간을 아직 모르면 스케줄은 쉰다
+// 엔진에 들어 있는 규칙 수 (시리얼 안내, 한계 확인에 씀)
+uint8_t bioTotal() {
+  uint8_t n = 0;
+  for (uint8_t in = 1; in <= plc.inputCount(); in++) n += rules.inputCount(in);
+  return n;
+}
+uint8_t schTotal() {
+  uint8_t n = 0;
+  for (uint8_t out = 1; out <= plc.outputCount(); out++) n += rules.scheduleCount(out);
+  return n;
+}
+uint8_t bsTotal() { return rules.sensorCount(I2R_TEMP) + rules.sensorCount(I2R_HUMI); }
+
+// ======================================================================
+// 센서 값 (보정 포함), 규칙 엔진의 시계
+// ======================================================================
+float sensorValue(uint8_t ts) { return rules.value(ts ? I2R_HUMI : I2R_TEMP); }
+
+// 스케줄이 쓰는 지금 시각. 시간을 아직 모르면 false (스케줄은 쉰다)
+bool ruleClock(uint32_t &secOfDay, uint8_t &weekday) {
+  if (!itime.valid()) return false;
   struct tm t;
   itime.local(t);
-  int32_t sec = t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec;
-  for (uint8_t pi = 0; pi < plc.outputCount(); pi++) {
-    bool on = false;
-    for (uint8_t k = 0; k < nSch && !on; k++) {
-      const SchSlot &s = sch[k];
-      if (s.pi != pi) continue;
-      if (s.weekly && s.dw != t.tm_wday) continue;
-      if (s.start < s.end) on = s.start <= sec && sec <= s.end;
-      else on = sec >= s.start || sec <= s.end;  // 자정을 넘는 시간대 (22시 ~ 6시)
-    }
-    if (on != schPrev[pi]) {  // 시간대에 들어가는 순간 켜고, 벗어나는 순간 끈다
-      schPrev[pi] = on;
-      Serial.printf("[스케줄] OUT%u %s (%s)\n", pi + 1, on ? "켜기" : "끄기", itime.text().c_str());
-      plc.output(pi + 1, on);
-    }
-  }
+  secOfDay = t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec;
+  weekday = t.tm_wday;
+  return true;
 }
 
-void bsUpdate() {
-  if (!hasSensor() || !plc.sensorOk()) return;
-  unsigned long now = millis();
-  for (uint8_t k = 0; k < nBs; k++) {
-    BsRule &r = bs[k];
-    if (r.wait && now - r.at >= r.d * 1000UL) {
-      r.wait = false;
-      Serial.printf("[센서 트리거 %u] %s %s %.1f → OUT%u %s\n", r.sI, r.ts ? "습도" : "온도",
-                    r.tr ? "≥" : "≤", r.tv, r.n + 1, r.v ? "켜기" : "끄기");
-      runTarget(r.n, r.v, r.du);
-    }
-    float cur = sensorValue(r.ts);
-    if (isnan(cur)) continue;
-    bool up = r.tr && r.last < r.tv && r.tv <= cur;     // tv 아래에서 tv 이상이 되는 순간
-    bool down = !r.tr && r.last > r.tv && r.tv >= cur;  // tv 위에서 tv 이하가 되는 순간
-    if (up || down) { r.wait = true; r.at = now; }       // 지연이 0이면 바로 위에서 다음 차례에 실행
-    r.last = cur;
-  }
-}
+// 온습도 센서가 없는 보드(i2r-02, i2r-04): 센서 값은 언제나 "없음"
+float noSensor(I2R_Sensor) { return NAN; }
 
 // ======================================================================
 // 명령 처리 (웹 POST /cmd, 시리얼 한 줄)
@@ -429,6 +455,13 @@ void cmdSt(JsonObjectConst j, JsonDocument &res) {
   fillState(res);
 }
 
+// 엔진의 결과를 오류 답으로 (I2R_OK 이면 false)
+bool ruleErr(JsonDocument &res, const char *re, I2R_Result r) {
+  if (r == I2R_OK) return false;
+  setErr(res, re, I2R_Rules::resultText(r));
+  return true;
+}
+
 void bioList(uint8_t port, JsonDocument &res) {
   res.clear();
   res["c"] = "bio";
@@ -436,16 +469,16 @@ void bioList(uint8_t port, JsonDocument &res) {
   res["m"] = mac;
   res["n"] = port;
   JsonArray items = res["items"].to<JsonArray>();
-  for (uint8_t k = 0; k < nBio; k++) {
-    if (bio[k].in != port) continue;
+  I2R_InputRule r;
+  for (uint8_t k = 0; rules.inputAt(port + 1, k, r); k++) {
     JsonObject it = items.add<JsonObject>();
-    it["sI"] = bio[k].sI;
-    it["tr"] = bio[k].tr;
-    it["d"] = bio[k].d;
-    it["du"] = bio[k].du;
+    it["sI"] = r.si;
+    it["tr"] = r.when ? 1 : 0;
+    it["d"] = r.delaySec;
+    it["du"] = r.durSec;
     it["m"] = mac;
-    it["n"] = bio[k].n;
-    it["v"] = bio[k].v;
+    it["n"] = r.target.out - 1;
+    it["v"] = r.target.on ? 1 : 0;
   }
 }
 
@@ -462,33 +495,22 @@ void cmdBio(JsonObjectConst j, JsonDocument &res) {
     uint32_t d, du;
     if (!L::isOnOff(tr) || !optSec(j["d"], d) || !optSec(j["du"], du)) return setErr(res, "bio", "bad_v");
     JsonArrayConst ps = j["ps"];
-    if (ps.isNull() || ps.size() == 0) return setErr(res, "bio", "bad_v");
-    if (nBio + ps.size() > MAX_RULES) return setErr(res, "bio", "full");
-    uint8_t k = nBio;
+    if (ps.isNull() || ps.size() == 0 || ps.size() > MAX_RULES) return setErr(res, "bio", "bad_v");
+    if (bioTotal() + ps.size() > I2R_MAX_INPUT_RULES) return setErr(res, "bio", "full");
+    uint8_t outs[MAX_RULES], vals[MAX_RULES], k = 0;
     for (JsonVariantConst p : ps) {  // 모두 맞을 때만 넣는다
       const char *code;
-      BioRule &r = bio[k++];
-      if (!parseTarget(p, r.n, r.v, code)) return setErr(res, "bio", code);
-      r.in = port;
-      r.tr = L::onOff(tr) ? 1 : 0;
-      r.d = d;
-      r.du = du;
-      r.wait = false;
+      if (!parseTarget(p, outs[k], vals[k], code)) return setErr(res, "bio", code);
+      k++;
     }
-    for (uint8_t i = nBio; i < k; i++) bio[i].sI = nextBio++;
-    nBio = k;
-    saveBio();
+    for (uint8_t i = 0; i < k; i++)
+      if (ruleErr(res, "bio", rules.addInput(port + 1, L::onOff(tr), d, du, I2R_Target::local(outs[i] + 1, vals[i])))) return;
   } else if (!strcmp(o, "delete")) {
     JsonVariantConst si = slotArg(j);
-    int idx = -1;
-    for (uint8_t k = 0; k < nBio; k++)
-      if (bio[k].in == port && L::isInt(si) && bio[k].sI == si.as<long>()) idx = k;
-    if (idx < 0) return setErr(res, "bio", "bad_si");
-    removeAt(bio, nBio, idx);
-    saveBio();
+    if (!L::isInt(si)) return setErr(res, "bio", "bad_si");
+    if (ruleErr(res, "bio", rules.removeInput(port + 1, si.as<long>()))) return;
   } else if (!strcmp(o, "deleteAll")) {
-    for (int k = nBio - 1; k >= 0; k--) if (bio[k].in == port) removeAt(bio, nBio, k);
-    saveBio();
+    rules.clearInput(port + 1);
   }
   bioList(port, res);
 }
@@ -500,21 +522,21 @@ void schList(uint8_t pi, JsonDocument &res) {
   res["m"] = mac;
   res["pi"] = pi;
   JsonArray items = res["items"].to<JsonArray>();
-  uint8_t index = 0;
-  for (uint8_t k = 0; k < nSch; k++) {
-    if (sch[k].pi != pi) continue;
+  I2R_Slot s;
+  for (uint8_t k = 0; rules.scheduleAt(pi + 1, k, s); k++) {
     JsonObject it = items.add<JsonObject>();
-    it["index"] = index++;
-    it["start"] = sch[k].start;
-    it["end"] = sch[k].end;
-    it["rm"] = sch[k].weekly ? "weekly" : "daily";
-    it["dw"] = sch[k].dw;
+    it["index"] = k;
+    it["start"] = s.startSec;
+    it["end"] = s.endSec;
+    it["rm"] = s.weekday >= 0 ? "weekly" : "daily";
+    it["dw"] = s.weekday;
   }
 }
 
 bool daySec(JsonVariantConst v) { return L::isInt(v) && v.as<long>() >= 0 && v.as<long>() < 86400; }
 
 // sch: {"c":"sch","o":"insert","pi":0,"start":32400,"end":61200,"rm":"weekly","dw":[1,3]}
+// 시작 = 끝은 bad_v (하루 종일 켜짐이 되지 않게. 프로토콜 6.3)
 void cmdSch(JsonObjectConst j, JsonDocument &res) {
   const char *o = j["o"] | "";
   if (!isOp(o)) return setErr(res, "sch", "bad_o");
@@ -527,6 +549,7 @@ void cmdSch(JsonObjectConst j, JsonDocument &res) {
     const char *rm = j["rm"] | "daily";
     bool weekly = !strcmp(rm, "weekly");
     if (!daySec(start) || !daySec(end) || (!weekly && strcmp(rm, "daily"))) return setErr(res, "sch", "bad_v");
+    if (start.as<long>() == end.as<long>()) return setErr(res, "sch", "bad_v");
     int8_t days[7];
     uint8_t nd = 0;
     if (weekly) {
@@ -544,33 +567,15 @@ void cmdSch(JsonObjectConst j, JsonDocument &res) {
     } else {
       days[nd++] = -1;
     }
-    if (nSch + nd > MAX_RULES) return setErr(res, "sch", "full");
-    for (uint8_t i = 0; i < nd; i++) {
-      SchSlot &s = sch[nSch++];
-      s.pi = pi;
-      s.weekly = weekly ? 1 : 0;
-      s.dw = days[i];
-      s.pad = 0;
-      s.start = start.as<long>();
-      s.end = end.as<long>();
-    }
-    saveSch();
+    if (schTotal() + nd > I2R_MAX_SLOTS) return setErr(res, "sch", "full");
+    for (uint8_t i = 0; i < nd; i++)
+      if (ruleErr(res, "sch", rules.addSchedule(pi + 1, start.as<long>(), end.as<long>(), days[i]))) return;
   } else if (!strcmp(o, "delete")) {
-    JsonVariantConst si = slotArg(j);
-    int idx = -1;
-    if (L::isInt(si)) {
-      long want = si.as<long>(), index = 0;
-      for (uint8_t k = 0; k < nSch; k++) {
-        if (sch[k].pi != pi) continue;
-        if (index++ == want) { idx = k; break; }
-      }
-    }
-    if (idx < 0) return setErr(res, "sch", "bad_si");
-    removeAt(sch, nSch, idx);
-    saveSch();
+    JsonVariantConst si = slotArg(j);  // list 의 index
+    if (!L::isInt(si) || si.as<long>() < 0 || si.as<long>() > 255) return setErr(res, "sch", "bad_si");
+    if (ruleErr(res, "sch", rules.removeSchedule(pi + 1, si.as<long>()))) return;
   } else if (!strcmp(o, "deleteAll")) {
-    for (int k = nSch - 1; k >= 0; k--) if (sch[k].pi == pi) removeAt(sch, nSch, k);
-    saveSch();
+    rules.clearSchedule(pi + 1);
   }
   schList(pi, res);
 }
@@ -582,17 +587,17 @@ void bsList(uint8_t ts, JsonDocument &res) {
   res["m"] = mac;
   res["ts"] = TS_NAME[ts];
   JsonArray items = res["items"].to<JsonArray>();
-  for (uint8_t k = 0; k < nBs; k++) {
-    if (bs[k].ts != ts) continue;
+  I2R_SensorRule r;
+  for (uint8_t k = 0; rules.sensorAt(ts ? I2R_HUMI : I2R_TEMP, k, r); k++) {
     JsonObject it = items.add<JsonObject>();
-    it["sI"] = bs[k].sI;
-    it["tr"] = bs[k].tr;
-    it["tv"] = bs[k].tv;
-    it["d"] = bs[k].d;
-    it["du"] = bs[k].du;
+    it["sI"] = r.si;
+    it["tr"] = r.rising ? 1 : 0;
+    it["tv"] = r.level;
+    it["d"] = r.delaySec;
+    it["du"] = r.durSec;
     it["m"] = mac;
-    it["n"] = bs[k].n;
-    it["v"] = bs[k].v;
+    it["n"] = r.target.out - 1;
+    it["v"] = r.target.on ? 1 : 0;
   }
 }
 
@@ -607,6 +612,7 @@ void cmdBs(JsonObjectConst j, JsonDocument &res) {
   if (!strcmp(tsName, "temp") || !strcmp(tsName, "temperature")) ts = 0;
   if (!strcmp(tsName, "humi") || !strcmp(tsName, "humidity")) ts = 1;
   if (ts < 0 || !hasSensor()) return setErr(res, "bs", "bad_ts");
+  I2R_Sensor sensor = ts ? I2R_HUMI : I2R_TEMP;
 
   if (!strcmp(o, "insert")) {
     JsonVariantConst tr = j["tr"], tv = j["tv"];
@@ -615,38 +621,24 @@ void cmdBs(JsonObjectConst j, JsonDocument &res) {
     if (!L::isNum(tv) || tv.as<float>() < -40 || tv.as<float>() > 100) return setErr(res, "bs", "bad_v");
     JsonArrayConst ps = j["ps"];
     if (ps.isNull() || ps.size() != 1) return setErr(res, "bs", "bad_v");  // 출력은 하나만
-    if (nBs >= MAX_RULES) return setErr(res, "bs", "full");
-    BsRule &r = bs[nBs];
+    uint8_t n, v;
     const char *code;
-    if (!parseTarget(ps[0], r.n, r.v, code)) return setErr(res, "bs", code);
-    r.sI = nextBs++;
-    r.ts = ts;
-    r.tr = L::onOff(tr) ? 1 : 0;
-    r.tv = tv.as<float>();
-    r.d = d;
-    r.du = du;
-    r.last = -1;  // 처음 값은 -1: 등록할 때 이미 tv 이상이면 "올라갈 때"가 곧바로 실행된다 (v2.0과 같음)
-    r.wait = false;
-    nBs++;
-    saveBs();
+    if (!parseTarget(ps[0], n, v, code)) return setErr(res, "bs", code);
+    // 처음 값은 -1: 등록할 때 이미 tv 이상이면 "올라갈 때"가 곧바로 실행된다 (v2.0과 같음, 엔진이 함)
+    if (ruleErr(res, "bs", rules.addSensor(sensor, L::onOff(tr), tv.as<float>(), d, du, I2R_Target::local(n + 1, v)))) return;
   } else if (!strcmp(o, "delete")) {
     JsonVariantConst si = slotArg(j);
-    int idx = -1;
-    for (uint8_t k = 0; k < nBs; k++)
-      if (L::isInt(si) && bs[k].sI == si.as<long>()) idx = k;
-    if (idx < 0) return setErr(res, "bs", "bad_si");
-    removeAt(bs, nBs, idx);
-    saveBs();
+    if (!L::isInt(si)) return setErr(res, "bs", "bad_si");
+    if (ruleErr(res, "bs", rules.removeSensor(sensor, si.as<long>()))) return;
   } else if (!strcmp(o, "deleteAll")) {
-    for (int k = nBs - 1; k >= 0; k--) if (bs[k].ts == ts) removeAt(bs, nBs, k);
-    saveBs();
+    rules.clearSensor(sensor);
   } else if (!strcmp(o, "cali")) {
     JsonVariantConst v = j["v"];
     if (!L::isNum(v) || v.as<float>() < -40 || v.as<float>() > 100) return setErr(res, "bs", "bad_v");
-    if (!plc.sensorOk() || isnan(sensorRaw(ts))) return setErr(res, "bs", "no_sensor");
-    cal[ts] = L::round1(v.as<float>() - sensorRaw(ts));
-    saveCal();
-    Serial.printf("[보정] %s 측정 %.1f → %.1f (보정 %+.1f)\n", ts ? "습도" : "온도", sensorRaw(ts), v.as<float>(), cal[ts]);
+    if (!plc.sensorOk() || isnan(sensorValue(ts))) return setErr(res, "bs", "no_sensor");
+    float before = sensorValue(ts);
+    if (ruleErr(res, "bs", rules.calibrate(sensor, v.as<float>()))) return;
+    Serial.printf("[보정] %s %.1f → %.1f (보정 %+.1f)\n", ts ? "습도" : "온도", before, v.as<float>(), rules.offset(sensor));
     return fillState(res);
   }
   bsList(ts, res);
@@ -987,14 +979,19 @@ void setup() {
   mac = WiFi.macAddress();
   mac.toUpperCase();
 
-  loadAll();
+  rules.setSelf(mac.c_str());
+  rules.setClock(ruleClock);
+  if (!hasSensor()) rules.setSensorReader(noSensor);
+  loadAll();                        // 저장된 규칙을 엔진에 되살린다 (저장하지 않음)
+  rules.onChange(onRulesChanged);   // 이제부터 규칙이 바뀌면 저장한다
+  rules.onFire(onRuleFired);
   loadWifi();
   setupWeb();
 
   Serial.println();
   Serial.printf("==== i2r-server %s: %s 혼자 동작 (보드 웹서버) ====\n", GROUP, plc.type());
   Serial.printf("보드 %s, MAC %s, 버전 %s\n", plc.type(), mac.c_str(), VERSION);
-  Serial.printf("저장된 것: 입력 규칙 %u, 스케줄 %u, 센서 트리거 %u\n", nBio, nSch, nBs);
+  Serial.printf("저장된 것: 입력 규칙 %u, 스케줄 %u, 센서 트리거 %u\n", bioTotal(), schTotal(), bsTotal());
   if (hasSensor()) Serial.printf("온습도 센서: %s\n", plc.sensorOk() ? "있음" : "찾지 못함");
 
   if (wifiConfigured()) {
@@ -1010,9 +1007,7 @@ void setup() {
 void loop() {
   plc.update();    // 1) 입력 읽기, 자동 끄기, 센서. 항상 먼저
   timeUpdate();    // 2) 시간: 인터넷으로 맞추기 (1시간마다), 안 되면 보드 시계 그대로
-  bioUpdate();     // 3) 입력 규칙
-  schUpdate();     // 4) 스케줄
-  bsUpdate();      // 5) 센서 트리거
+  rules.update();  // 3) 입력 규칙, 스케줄, 센서 트리거 (규칙 엔진)
   wifiUpdate();
   server.handleClient();
   serialUpdate();

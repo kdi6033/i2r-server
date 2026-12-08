@@ -37,7 +37,7 @@ i2r 라이브러리를 어떻게 나누는지, AWS 서버를 어떻게 설치하
 | 라이브러리 | 하는 일 | 네트워크 | 지금 버전 |
 |---|---|---|---|
 | **I2R_IoT** | Wi-Fi, MQTT, 시간, USB 설정(`si`), 공통 프로토콜(`I2R_Link`) | 있음 | 0.3.0 |
-| **I2R_PLC** | i2r-02/03/04 입력, 릴레이 출력, 타이머, 온습도 | **없음** | 1.0.0 |
+| **I2R_PLC** | i2r-02/03/04 입력, 릴레이 출력, 타이머, 온습도, 규칙 엔진 `I2R_Rules` | **없음** | 1.1.1 |
 | **OttoI2R** | Otto 서보 4개, 걷기, 춤 같은 동작 | **없음** | 1.1.0 |
 
 규칙:
@@ -53,7 +53,7 @@ i2r 라이브러리를 어떻게 나누는지, AWS 서버를 어떻게 설치하
 | 라이브러리 | 더하는 파일 | 종류 | 상태 |
 |---|---|---|---|
 | I2R_IoT | 없음 | - | - |
-| I2R_PLC | `I2R_Rules.h`, `I2R_Rules.cpp` | 규칙 엔진 | 🛠️ 예제 3개 i2r-03 확인 (`rules-engine` 브랜치, 출시 전) |
+| I2R_PLC | `I2R_Rules.h`, `I2R_Rules.cpp` | 규칙 엔진 | ✅ 1.1.0에서 출시 (2026-12-07). i2r.link 펌웨어 2.1, standalone PLC 0.1.2가 씀 |
 | I2R_PLC | `I2R_PLC_IoT.h` | 브리지 | 🛠️ 예정 |
 | OttoI2R | `OttoI2R_IoT.h` | 브리지 | 🛠️ 예정. Otto 명령 정리가 먼저 |
 
@@ -74,7 +74,7 @@ i2r 라이브러리를 어떻게 나누는지, AWS 서버를 어떻게 설치하
   - bio 규칙은 보드에 저장합니다. 전원이 꺼졌다 켜져도 남습니다. 시뮬레이터 가상 보드는 메모리에만 둡니다.
   - 시간 예약의 시작 = 끝이면 `bad_v`를 돌려줍니다.
   - 자동 끄기 중에 같은 출력에 새 `so`가 오면 예약된 자동 끄기를 취소합니다.
-- 코드 위치: `kdi6033/I2R_PLC`의 `rules-engine` 브랜치 (main에는 아직 없음, 출시 전). 예제는 `RuleInput`, `RuleSchedule`, `RuleSensor`입니다.
+- 코드 위치: `kdi6033/I2R_PLC` main (1.1.0부터). 예제는 `RuleInput`, `RuleSchedule`, `RuleSensor`입니다.
 
 ### 3.2 브리지가 하는 일 ✅ (개념) / 🛠️ (코드)
 
@@ -117,7 +117,7 @@ void setup() { iot.begin(); }
 void loop()  { iot.update(); }   // plc → rules → 시간 → 통신 순서로 모두 돌림. plc.update()를 따로 부르지 않음
 ```
 - 더 쓰는 사람용: `iot.net()`, `iot.link()`, `iot.time()`, `iot.setVersion()`, `iot.setLed(false)`.
-- 함께 바꾸는 것: I2R_PLC `library.properties`(`depends=I2R_IoT (>=0.3.0)`, 1.1.0), 예제 `PLC_IoT`, README. `rules-engine` 브랜치에서 만들고 1-4 출시 때 main에 합침.
+- 함께 바꾸는 것: I2R_PLC `library.properties`(`depends=I2R_IoT (>=0.3.0)`, 1.1.0), 예제 `PLC_IoT`, README. 규칙 엔진은 브리지보다 먼저 1.1.0으로 출시됨 (`depends=I2R_IoT (>=0.3.0)` 포함). 브리지와 예제 `PLC_IoT`는 남음.
 - protocol.md도 함께 고침 (board.py, test_protocol.py와 한 커밋): 6.3, 6.4에 "보드에 저장", 6.4에 "센서 없는 보드는 `bad_ts`".
 - I2R_IoT 예제 `02_PLC_Simulator`는 그대로 두고, 1.1.0 출시 뒤 "규칙까지 쓰려면 I2R_PLC의 `PLC_IoT`" 안내만 더함.
 
@@ -211,12 +211,12 @@ HTTP만 쓰면 이렇게 됩니다 (알고 받아들인 것):
 
 | # | 할 일 | 상태 |
 |---|---|---|
-| **1** | **I2R_PLC 1.1.0** | |
+| **1** | **I2R_PLC 1.1.x** | |
 | 1-0 | 규칙 엔진(`rules-engine` 브랜치) 커밋, GitHub에 푸시 | ✅ 2026-12-07 |
 | 1-1 | 규칙 엔진 예제 3개를 실제 i2r-03에서 확인 | ✅ 2026-12-07 |
 | 1-2 | `I2R_PLC_IoT.h` 브리지 | |
 | 1-3 | 실제 보드로 `sim/test_protocol.py` 통과 | |
-| 1-4 | `depends=I2R_IoT`를 넣고 1.1.0 출시 | |
+| 1-4 | `depends=I2R_IoT`를 넣고 1.1.0 출시 | ✅ 2026-12-07 (규칙 엔진만, 브리지 전). 설명 고쳐 1.1.1 |
 | **3** | **AWS 한마디 설치** | |
 | 3-1 | `aws/README.md`(기본 설치), `aws/extensions.md`(확장) | |
 | 3-2 | 설치 스크립트: EC2 → 고정 IP → 포트 → Mosquitto → MongoDB → 웹 → 주소, QR | |
@@ -228,7 +228,8 @@ HTTP만 쓰면 이렇게 됩니다 (알고 받아들인 것):
 | 2-2 | `OttoI2R_IoT.h` 브리지 (연결이 끊기면 멈춤) | |
 | 2-3 | 실제 Otto로 확인한 뒤 1.2.0 출시 | |
 | **4** | **i2r.link용 새 펌웨어** (이 저장소 밖) | |
-| 4-1 | i2r-otto 구조로 PLC 펌웨어를 다시 작성. 기존 v2.0과 메시지, 저장값 호환 | |
+| 4-1 | i2r-otto 구조로 PLC 펌웨어를 다시 작성. 기존 v2.0과 메시지, 저장값 호환 | ✅ 2026-12-07 i2r-02/03/04 2.1 배포 (규칙은 I2R_Rules) |
+| 4-2 | Otto i2r.link 펌웨어를 새 라이브러리 구조로 정리 | ✅ 2026-12-07 2.4 배포 |
 
 ## 6. 결정 기록
 
@@ -245,3 +246,4 @@ HTTP만 쓰면 이렇게 됩니다 (알고 받아들인 것):
 | 2026-12-07 | PLC 브리지: 센서 없는 i2r-02, i2r-04의 `bs`는 `bad_ts` |
 | 2026-12-07 | PLC 브리지: `iot.update()` 하나가 plc, rules, 통신을 모두 돌림 |
 | 2026-12-07 | I2R_IoT `02_PLC_Simulator`는 두고 안내만 더함 |
+| 2026-12-08 | standalone PLC 0.1.2도 규칙을 I2R_Rules로 실행 (저장 형식은 0.1.1 그대로라 규칙이 이어짐) |
