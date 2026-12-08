@@ -166,7 +166,7 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto)와 서버, 웹, 시뮬레이터가 MQTT�
 - i2r.link 웹의 COM 포트 전송(`{"c":"si","ssid","password","e","mqttBroker"}`)도 받습니다. `e`(이메일)는 저장하지 않습니다.
 - 답(시리얼): `{"c":"si","ok":true}` 뒤 1초 후 다시 시작. 실패: `{"c":"si","ok":false,"err":"json"|"ssid"|"nvs"}`
 - 보드는 시리얼에 **비밀번호를 출력하지 않습니다.**
-- 보내는 도구: I2R_IoT `tools/send-si.ps1`, 시뮬레이터 화면 "🔌 USB로 실제 보드 연결", i2r.link 웹(연결 → COM 포트).
+- 보내는 도구: `sim/setup-board.ps1`(PC의 Wi-Fi와 시뮬레이터 서버로 자동), I2R_IoT `tools/send-si.ps1`, 시뮬레이터 화면 "🔌 USB로 실제 보드 연결", i2r.link 웹(연결 → COM 포트).
 
 ### 5.4 `hello` 자기소개 (보드 → out, 접속할 때마다)
 
