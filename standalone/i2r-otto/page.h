@@ -73,6 +73,7 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}td{padding:4px 2px;bo
     <button class="chip" data-p="book">책읽기</button>
     <button class="chip" data-p="sched">예약</button>
     <button class="chip" data-p="music">내 음악</button>
+    <button class="chip" data-p="clip">내 동작</button>
     <button class="chip" data-p="light">조명</button>
     <button class="chip" id="bLedDemo" onclick="toggleLedDemo()">LED 데모</button>
     <button class="chip" id="bDemo" onclick="startDemo()">OTTO 데모</button>
@@ -172,6 +173,15 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}td{padding:4px 2px;bo
   <div class="msg" id="muMsg"></div>
 </div>
 
+<!-- 내 동작: Otto 시뮬레이터에서 녹화해 저장한 움직임 (clip.h) -->
+<div class="card panel" id="p_clip"><h2>내 동작</h2>
+  <table><tbody id="omRows"></tbody></table>
+  <div class="row"><label>반복</label><input type="number" id="omRp" value="1" min="0" max="100" style="width:70px"><span class="sub">번 (0 = 정지할 때까지)</span>
+    <button class="btn red" onclick="stopAll()">정지</button></div>
+  <p class="help">PC의 Otto 시뮬레이터(i2r-server/sim, http://localhost:8000/otto) [직접 움직이기]에서 녹화하고 [로봇에 저장]을 누르면 여기에 생깁니다. 8개까지 저장합니다.</p>
+  <div class="msg" id="omMsg"></div>
+</div>
+
 <!-- 조명 -->
 <div class="card panel" id="p_light"><h2>조명</h2>
   <div class="row"><label>색</label><input type="color" id="lgColor" value="#ff0000"></div>
@@ -202,7 +212,8 @@ const $ = (s) => document.querySelector(s);
 const BOOKS = [{"title":"토끼와 거북이","text":"옛날에 토끼와 거북이가 살았어요. 토끼는 달리기를 아주 잘했어요. 그래서 거북이를 늘 놀렸어요. \"거북아, 너는 왜 그렇게 느리니?\" 화가 난 거북이가 말했어요. \"그럼 우리 달리기 시합을 하자!\" 시합이 시작되었어요. 토끼는 쌩 하고 달려가서 금방 거북이가 보이지 않게 되었어요. 토끼는 뒤를 돌아보며 웃었어요. \"거북이는 아직 멀었네. 나는 낮잠이나 한숨 자야지.\" 토끼는 나무 그늘에서 쿨쿨 잠이 들었어요. 그동안 거북이는 쉬지 않고 한 걸음 한 걸음 걸었어요. 토끼가 눈을 떴을 때, 거북이는 결승선에 거의 다 와 있었어요. 토끼는 놀라서 힘껏 달렸지만 너무 늦었어요. 이긴 것은 거북이였어요. 꾸준히 노력하는 사람이 결국 이긴답니다."},{"title":"개미와 베짱이","text":"더운 여름날, 개미들은 땀을 뻘뻘 흘리며 먹이를 모았어요. 그런데 베짱이는 나무 그늘에서 노래만 불렀어요. \"개미야, 같이 놀자. 노래가 얼마나 즐거운데!\" 개미가 대답했어요. \"겨울에 먹을 음식을 모아야 해. 너도 준비하렴.\" 베짱이는 웃기만 했어요. 곧 찬바람이 불고 눈이 내리기 시작했어요. 베짱이는 먹을 것이 하나도 없어서 배가 고프고 몸이 떨렸어요. 그래서 개미네 집을 찾아갔어요. \"개미야, 먹을 것을 조금만 나누어 주겠니?\" 개미는 베짱이를 따뜻하게 맞아 주었어요. 베짱이는 눈물을 흘리며 말했어요. \"미안해. 이제는 나도 열심히 준비할게.\" 미리 준비하는 사람은 어려운 때에도 걱정이 없답니다."},{"title":"양치기 소년","text":"산 아래 마을에 양을 돌보는 소년이 있었어요. 소년은 심심해서 장난을 치기로 했어요. \"늑대가 나타났어요! 도와주세요!\" 마을 사람들은 깜짝 놀라 몽둥이를 들고 달려왔어요. 하지만 늑대는 없었어요. 소년은 깔깔 웃었어요. 사람들은 화가 나서 돌아갔어요. 다음 날 소년은 또 거짓말을 했어요. 사람들은 또 속아서 달려왔어요. 며칠 뒤, 진짜 늑대가 나타났어요! 소년은 목이 터져라 소리쳤어요. \"늑대예요! 진짜예요! 도와주세요!\" 그러나 마을 사람들은 또 장난이라고 생각하고 오지 않았어요. 양들은 모두 늑대에게 잡히고 말았어요. 소년은 엉엉 울며 후회했어요. 거짓말을 자주 하면 진짜 말을 해도 아무도 믿어 주지 않는답니다."},{"title":"여우와 신 포도","text":"배고픈 여우가 길을 가다가 높은 포도나무를 보았어요. 가지마다 잘 익은 포도가 주렁주렁 달려 있었어요. \"야, 맛있겠다!\" 여우는 포도를 따려고 펄쩍 뛰었어요. 하지만 손이 닿지 않았어요. 여우는 몇 번이고 힘껏 뛰어올랐지만 포도는 너무 높이 달려 있었어요. 마침내 여우는 지쳐서 주저앉았어요. 그러고는 고개를 돌리며 말했어요. \"흥, 저 포도는 어차피 시어서 맛이 없을 거야.\" 그리고 터벅터벅 걸어갔어요. 하지 못한 일을 두고 핑계를 대는 것은 좋은 모습이 아니랍니다."}];
 const STATIONS = ['Classic Praha (체코 클래식)', 'TBN 부산교통방송 (트로트/7080 가요)', 'Power 181 (미국 Top 40 팝송)',
   'ENERGY K-Pop (케이팝)', 'YourClassical Lullabies (자장가 클래식)', 'TBN 경인교통방송 (트로트/7080 가요)'];
-const ERR = { busy: 'AI 대화 중에는 움직이지 않습니다. 먼저 대화를 끄세요.', no_key: 'Gemini API 키를 먼저 저장하세요.',
+const ERR = { no_clip: '그 칸에 저장된 동작이 없습니다.', bad_part: '저장 중 조각이 빠졌습니다. 다시 저장하세요.', too_long: '너무 깁니다.',
+  fs_fail: '보드 저장 공간에 쓰지 못했습니다.', bad_v: '값이 맞지 않습니다.', bad_n: '칸 번호가 맞지 않습니다.', busy: 'AI 대화 중에는 움직이지 않습니다. 먼저 대화를 끄세요.', no_key: 'Gemini API 키를 먼저 저장하세요.',
   no_psram: 'PSRAM 설정이 꺼져 있습니다 (보드 설정 OPI PSRAM).', no_mem: '메모리가 부족합니다.', no_wifi: '인터넷(Wi-Fi)이 필요합니다.',
   connect_fail: '방송국에 연결하지 못했습니다. 다른 방송국을 골라 보세요.', stream_fail: '방송이 끊겼습니다.',
   full: '6곡이 가득 찼습니다. 곡을 지운 뒤 저장하세요.', no_space: '보드 저장 공간이 부족합니다.', no_song: '없는 곡입니다.',
@@ -260,6 +271,7 @@ function onEv(m) {
     case 'ck': clockOn = m.a === 'on'; $('#bClock').classList.toggle('on', clockOn); break;
     case 'os': onSched(m); break;
     case 'oc': onCal(m); break;
+    case 'om': onClip(m); break;
   }
 }
 
@@ -268,7 +280,7 @@ const CODES = { walk: { f: 'wf', b: 'wb', l: 'wl', r: 'wr' }, roll: { f: 'rf', b
 const SPEED_CODES = ['wf', 'wb', 'rf', 'rb'];  // 속도(40~200%)를 쓰는 동작
 const NAMES = { wf: '걷기 전진', wb: '걷기 후진', wl: '걷기 좌회전', wr: '걷기 우회전', rf: '굴리기 전진', rb: '굴리기 후진', rl: '굴리기 좌회전',
   rr: '굴리기 우회전', sf: '미끄러짐 전진', sb: '미끄러짐 후진', sl: '미끄러짐 좌회전', sr: '미끄러짐 우회전', dn: '댄스', dl: '왼발 댄스',
-  dr: '오른발 댄스', pt: '순찰', od: 'OTTO 데모' };
+  dr: '오른발 댄스', pt: '순찰', od: 'OTTO 데모', pose: '모터 직접 (시뮬레이터)', clip: '내 동작' };
 let mode = 'walk', pressed = null, curAct = '';
 document.querySelectorAll('#tabs button').forEach((b) => b.onclick = () => {
   mode = b.dataset.m;
@@ -349,7 +361,7 @@ $('#danceMusic').onchange = (e) => localStorage.setItem('otto_dance_music', e.ta
 // 패널 열고 닫기
 const OPEN = { ai: () => cmd({ c: 'ak' }), radio: () => cmd({ c: 'rd', a: 'get' }), speak: () => cmd({ c: 'sk', a: 'get' }),
   sched: () => cmd({ c: 'os', a: 'get' }), music: () => { cmd({ c: 'mu', a: 'list' }); cmd({ c: 'mu', a: 'get' }); },
-  light: () => cmd({ c: 'ol', ef: 'get' }), cal: () => cal({ a: 'get' }) };
+  light: () => cmd({ c: 'ol', ef: 'get' }), cal: () => cal({ a: 'get' }), clip: () => cmd({ c: 'om', a: 'list' }) };
 document.querySelectorAll('.chip[data-p]').forEach((b) => b.onclick = () => {
   const p = $('#p_' + b.dataset.p), show = !p.classList.contains('show');
   p.classList.toggle('show', show); b.classList.toggle('on', show);
@@ -551,6 +563,25 @@ function onMusic(m) {
   $('#muState').textContent = (m.pl ? '재생 중: ' + m.sn + '번' : '멈춤') + (m.fr !== undefined ? ' · 남은 공간 ' + m.fr + ' KB' : '');
 }
 function playSong(sn) { leaveAi(); cmd({ c: 'mu', a: 'play', sn }); }
+
+// ───────── 내 동작 (om) ─────────
+function onClip(m) {
+  if (!m.ok) { $('#omMsg').textContent = errText(m.err); return; }
+  $('#omMsg').textContent = '';
+  if (m.a === 'list') {
+    const ls = m.ls || [], tb = $('#omRows');
+    tb.innerHTML = ls.length ? '' : '<tr><td class="sub">저장된 동작이 없습니다.</td></tr>';
+    ls.forEach((x) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${x.n}</td><td></td><td class="sub">${(x.ms / 1000).toFixed(1)}초</td><td><button class="btn" onclick="playClip(${x.n})">▶</button><button class="btn gray" onclick="delClip(${x.n})">🗑</button></td>`;
+      tr.children[1].textContent = x.tx || '(이름 없음)'; tb.append(tr);
+    });
+  } else if (m.a === 'save' || m.a === 'del') {
+    if ($('#p_clip').classList.contains('show')) cmd({ c: 'om', a: 'list' });
+  }
+}
+function playClip(n) { leaveAi(); cmd({ c: 'om', a: 'play', n, rp: Math.max(0, Math.min(100, +$('#omRp').value || 0)) }); }
+function delClip(n) { if (confirm(n + '번 동작을 지울까요?')) cmd({ c: 'om', a: 'del', n }); }
 function delSong(sn) { if (confirm(sn + '번 곡을 지울까요?')) cmd({ c: 'mu', a: 'del', sn }); }
 $('#muVol').oninput = (e) => { $('#muVolTx').textContent = e.target.value; later('mu', () => cmd({ c: 'mu', a: 'vol', vl: +e.target.value })); };
 $('#muFile').onchange = (e) => { const f = e.target.files[0]; if (f) $('#muTitle').value = f.name.replace(/\.mp3$/i, ''); };

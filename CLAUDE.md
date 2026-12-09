@@ -49,6 +49,7 @@ python sim.py --server test.mosquitto.org --boards 2
 - Windows 한글이 깨지면 환경 변수 `PYTHONIOENCODING=utf-8`을 붙여 실행합니다.
 - 아이디가 있는 서버(`--user`)는 비밀번호를 터미널에서 묻기 때문에 Claude가 대신 켤 수 없습니다. 사용자에게 `sim/start-sim.bat --server 주소 --user 아이디`를 직접 실행하도록 안내합니다.
 - 보드 종류: `--kind i2r-02`, `i2r-03`(기본), `i2r-04`(입출력 8개). 공개 서버에는 가상 보드를 5대까지만 붙입니다.
+- "Otto 시뮬레이터 켜 줘"는 `--otto 1`을 붙입니다 (가상 보드와 합쳐 공개 서버 5대까지). 화면은 http://localhost:8000/otto 입니다.
 - 켠 뒤 출력에 `화면: http://localhost:...` 줄이 있는지 확인합니다. `포트를 쓸 수 없습니다`가 나오면 **다른 시뮬레이터가 이미 켜져 있는 것**입니다. 그것은 사용자 것일 수 있으니 끄지 말고 `--http-port 8001`로 다시 켭니다.
 - 켜졌는지 확인할 때는 포트만 보지 말고 `curl -s http://localhost:<포트>/api/boards`의 `group`이 방금 켠 그룹과 같은지 봅니다.
 
@@ -157,10 +158,12 @@ standalone을 쓰는 사용자(보드, `my_sketches/`)라면 10.4장 순서대�
 |---|---|
 | `sim/sim.py` | 시뮬레이터 실행, 웹 화면(HTTP API) |
 | `sim/board.py` | 가상 보드 (실제 펌웨어와 같은 메시지) |
+| `sim/otto_board.py` | 가상 Otto (`ot` 명령, standalone·i2r.link Otto 펌웨어와 같은 답) |
 | `sim/servers.py` | MQTT 서버 목록과 고르기 메뉴 |
 | `protocol.md` | i2r 통신 프로토콜 원본 (9장) |
 | `sim/test_protocol.py` | 프로토콜 규칙 시험 |
 | `sim/web/index.html` | 제어 화면 |
+| `sim/web/otto.html`, `sim/web/otto/` | Otto 3D 화면, 동작 표(`motions.json`), 명령 검사(`interpreter.js`). 펌웨어 동작이 바뀌면 `motions.json`도 맞춤 |
 | `sim/start-sim.bat` | Windows에서 두 번 눌러 켜기 |
 | `sim/setup-board.ps1` | 실제 보드에 Wi-Fi(PC에 저장된 것 또는 입력 창)와 시뮬레이터의 서버, 그룹을 USB로 자동 설정 (4.1장 8번) |
 | `sim/README.md` | 옵션과 메시지 형식 |

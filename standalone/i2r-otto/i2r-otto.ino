@@ -25,6 +25,7 @@
 //   i2r-otto.ino  이 파일: Wi-Fi, 웹서버, 명령 나누기, setup/loop
 //   page.h        웹 화면 (HTML, JavaScript 한 파일)
 //   motion.h      Otto 동작과 보정 (OttoI2R 라이브러리)
+//   clip.h        모터 하나씩 움직이기(ot pose)와 내 동작(om: 녹화한 움직임 저장, 재생). Otto 시뮬레이터가 씀
 //   chat.ino      AI 대화 (보드 마이크 → Gemini → 스피커)     radio.ino   인터넷 라디오
 //   speak.ino     말하기 (책읽기도 이것을 씀)                    music.ino   내 음악 (SPIFFS 의 mp3)
 //   light.ino     조명, LED 데모 (WS2812B 16개)                   eyes.ino    OLED 눈, 큰 시계
@@ -72,7 +73,7 @@
 // ===== 보드 정보 =====
 const char *BOARD_TYPE = "i2r-otto";
 const char *GROUP = "standalone";
-const char *VERSION = "standalone-0.1.11";
+const char *VERSION = "standalone-0.1.12";
 const char *WIFI_NS = "i2riot";  // Wi-Fi 저장 자리 (I2R_IoT 의 I2R_Net 과 같음)
 const unsigned long WEB_SILENT_STOP_MS = 3000;  // 화면이 이 시간 동안 말이 없으면 동작을 멈춘다
 
@@ -154,12 +155,13 @@ struct WifiCompat {
 } wifi;
 
 #include "motion.h"  // Otto 동작과 보정 (otto 객체). wifi 를 쓰므로 여기서 불러온다
+#include "clip.h"    // pose, 내 동작 (otto 객체를 쓰므로 motion.h 다음)
 
 // ======================================================================
 // 명령 나누기: 웹(/cmd), 시리얼 모두 여기로 온다. 처리했으면 true
 // ======================================================================
 bool handleCommand(const String &c, JsonDocument &doc) {
-  if (c == "ot" || c == "lm" || c == "oc" || c == "rd" || c == "sk" || c == "mu")
+  if (c == "ot" || c == "om" || c == "lm" || c == "oc" || c == "rd" || c == "sk" || c == "mu")
     eyesWake();  // 명령이 오면 잠자던 눈이 깨어난다
 
   if (c == "ot") {  // 동작 (motion.h)
@@ -168,7 +170,17 @@ bool handleCommand(const String &c, JsonDocument &doc) {
       otto.ack(a, false, "busy");
       return true;
     }
+    if (a == "pose") { ottoPose(doc); return true; }  // 모터 하나씩 (clip.h)
     otto.command(a, doc["du"] | OTTO_DEFAULT_SEC, doc["sp"] | OTTO_SPEED_DEFAULT);
+    return true;
+  }
+  if (c == "om") {  // 내 동작 (clip.h)
+    String a = doc["a"] | "";
+    if (chatBusy() && a == "play") {
+      clipReply(a, 0, false, "busy");
+      return true;
+    }
+    clipCommand(doc);
     return true;
   }
   if (c == "oc") { ottoCalCommand(doc); return true; }     // 보정 (motion.h)
@@ -247,9 +259,9 @@ void setupWeb() {
   server.on("/cmd", HTTP_POST, [] {
     lastWebAt = millis();
     String body = server.arg("plain");
-    if (body.indexOf("\"ak\"") < 0) Serial.println("[웹] " + body.substring(0, 120));  // API 키는 찍지 않는다
+    if (body.indexOf("\"ak\"") < 0 && body.indexOf("\"pose\"") < 0) Serial.println("[웹] " + body.substring(0, 120));  // API 키는 찍지 않는다. pose 는 1초에 10번쯤 와서 찍지 않는다
     String res = runJson(body);
-    if (body.indexOf("\"ot\"") >= 0) moveByWeb = otto.current != nullptr;  // 웹이 시작한 동작인지 기억
+    if (body.indexOf("\"ot\"") >= 0 || body.indexOf("\"om\"") >= 0) moveByWeb = otto.current != nullptr;  // 웹이 시작한 동작인지 기억
     server.send(200, "application/json; charset=utf-8", res);
   });
   // 내 음악 저장: POST /upload?sz=바이트&tx=제목 (multipart 파일 하나). 결과는 /ev 의 mu put 알림

@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Otto 시뮬레이터</title>
+<!--
+  Otto 시뮬레이터 화면 (i2r-server/sim). 계획: otto/docs/simulator-plan.md 1~3단계
+  - 직접 움직이기: 모터 4개를 슬라이더로. 실제 로봇(standalone 0.1.12 이상)과 함께 움직이기(ot pose),
+    녹화한 움직임을 로봇에 저장하고 재생하기(om, 내 동작). 로봇 쪽은 standalone/i2r-otto/clip.h
+  - 명령 미리보기: ot 명령 JSON → 검사 → 3D와 그래프로 미리보기 → [가상 Otto] / [실제 로봇]에 보내기
+  명령 해석은 otto/interpreter.js, 동작 순서와 시간은 otto/motions.json 에 있다 (나중에 i2r.link가 그대로 가져다 쓴다).
+  3D는 모양을 단순하게 그린 것이다. 실제 부품(STL) 모양은 나중에 바꾼다.
+-->
+<script type="importmap">
+{ "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root { --bd:#d8dee8; --mut:#64748b; --pri:#2563eb; --warn:#b45309; --err:#b91c1c; --ok:#15803d; --yl:#2563eb; --yr:#ea580c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Malgun Gothic", sans-serif; color:#1e293b; background:#f5f7fb; }
+  header { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 16px; background:#fff; border-bottom:1px solid var(--bd); }
+  header h1 { font-size:1.15rem; margin:0; }
+  header a { color:var(--pri); font-size:.9rem; }
+  header .sub { color:var(--mut); font-size:.85rem; }
+  main { display:flex; flex-wrap:wrap; gap:14px; padding:14px; }
+  .left { flex: 1 1 520px; min-width:300px; display:flex; flex-direction:column; gap:10px; }
+  .right { flex: 1 1 380px; min-width:300px; display:flex; flex-direction:column; gap:10px; }
+  .card { background:#fff; border:1px solid var(--bd); border-radius:10px; padding:12px; }
+  .card h2 { font-size:1rem; margin:0 0 8px; }
+  #view { width:100%; height:380px; border-radius:10px; background:#e9eef6; display:block; touch-action:none; }
+  .viewbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:.85rem; color:var(--mut); margin-top:6px; }
+  canvas.chart { width:100%; height:110px; display:block; }
+  .legend { font-size:.8rem; color:var(--mut); display:flex; gap:12px; flex-wrap:wrap; }
+  .legend b { display:inline-block; width:12px; height:3px; vertical-align:middle; margin-right:4px; }
+  .tabs { display:flex; gap:6px; }
+  .tabs button { flex:1; padding:9px; border:1px solid var(--bd); background:#f8fafc; border-radius:8px; font-size:.95rem; cursor:pointer; }
+  .tabs button.on { background:var(--pri); color:#fff; border-color:var(--pri); }
+  .row { display:flex; align-items:center; gap:8px; margin:7px 0; flex-wrap:wrap; }
+  .row label { width:120px; font-size:.9rem; }
+  .row input[type=range] { flex:1; min-width:140px; }
+  .row .val { width:56px; text-align:right; font-variant-numeric: tabular-nums; }
+  button { font: inherit; }
+  .btn { padding:7px 12px; border:1px solid var(--bd); border-radius:8px; background:#f8fafc; cursor:pointer; font-size:.9rem; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .btn.pri { background:var(--pri); color:#fff; border-color:var(--pri); }
+  .btn.red { background:#dc2626; color:#fff; border-color:#dc2626; }
+  .acts { display:grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap:6px; }
+  .acts button { padding:6px 4px; font-size:.82rem; border:1px solid var(--bd); background:#f8fafc; border-radius:7px; cursor:pointer; text-align:left; }
+  .acts button code { color:var(--pri); margin-right:4px; }
+  .acts button.on { border-color:var(--pri); background:#eff6ff; }
+  textarea { width:100%; height:62px; font-family: ui-monospace, Consolas, monospace; font-size:.9rem; padding:8px; border:1px solid var(--bd); border-radius:8px; }
+  .num { width:72px; padding:5px; border:1px solid var(--bd); border-radius:6px; }
+  ul.msgs { margin:6px 0 0; padding-left:18px; font-size:.86rem; }
+  ul.msgs li.e { color:var(--err); } ul.msgs li.w { color:var(--warn); } ul.msgs li.i { color:var(--mut); } ul.msgs li.o { color:var(--ok); }
+  pre.code { background:#0f172a; color:#e2e8f0; padding:10px; border-radius:8px; font-size:.82rem; overflow:auto; max-height:200px; margin:6px 0 0; }
+  .note { font-size:.82rem; color:var(--mut); margin:6px 0 0; }
+  .status { font-size:.85rem; margin-top:6px; font-family: ui-monospace, Consolas, monospace; white-space:pre-wrap; word-break:break-all; color:#334155; }
+  input[type=text] { padding:6px; border:1px solid var(--bd); border-radius:6px; }
+  select { padding:6px; border:1px solid var(--bd); border-radius:6px; }
+  .hide { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Otto 시뮬레이터</h1>
+  <span class="sub">명령을 먼저 화면으로 보고, 확인한 뒤 로봇에 보냅니다</span>
+  <a href="/">← PLC 시뮬레이터</a>
+</header>
+<main>
+  <section class="left">
+    <div class="card">
+      <canvas id="view"></canvas>
+      <div class="viewbar">
+        <span id="viewInfo">마우스로 돌려 보기, 휠로 확대</span>
+        <span style="flex:1"></span>
+        <button class="btn" id="btnHome">처음 자리로</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="legend"><span><b style="background:var(--yl)"></b>왼쪽 (엉덩이 1 YL, 발 1 RL)</span><span><b style="background:var(--yr)"></b>오른쪽 (엉덩이 2 YR, 발 2 RR)</span><span id="chartTime"></span></div>
+      <div class="note" style="margin:4px 0 2px">엉덩이 각도 (0 ~ 180°, 90 = 가운데)</div>
+      <canvas class="chart" id="chartHip"></canvas>
+      <div class="note" style="margin:6px 0 2px">발 속도 (+ 앞으로, - 뒤로)</div>
+      <canvas class="chart" id="chartFeet"></canvas>
+    </div>
+  </section>
+
+  <section class="right">
+    <div class="tabs">
+      <button id="tabManual">직접 움직이기</button>
+      <button id="tabPreview" class="on">명령 미리보기</button>
+    </div>
+
+    <!-- 직접 움직이기 -->
+    <div class="card hide" id="paneManual">
+      <h2>모터 4개를 하나씩 움직이기</h2>
+      <div class="row"><label>엉덩이 1 (왼쪽 YL)</label><input type="range" id="sYl" min="55" max="180" value="90"><span class="val" id="vYl">90°</span></div>
+      <div class="row"><label>엉덩이 2 (오른쪽 YR)</label><input type="range" id="sYr" min="0" max="135" value="90"><span class="val" id="vYr">90°</span></div>
+      <div class="row"><label>발 1 (왼쪽 RL)</label><input type="range" id="sFl" min="-400" max="400" value="0"><span class="val" id="vFl">0</span></div>
+      <div class="row"><label>발 2 (오른쪽 RR)</label><input type="range" id="sFr" min="-400" max="400" value="0"><span class="val" id="vFr">0</span></div>
+      <div class="row">
+        <button class="btn" id="mCenter">가운데로 (90 / 90)</button>
+        <button class="btn" id="mRollPose">굴리기 자세 (0 / 180)</button>
+        <button class="btn red" id="mStop">멈춤</button>
+      </div>
+      <div class="note">발 슬라이더는 손을 놓으면 0으로 돌아가 멈춥니다. 엉덩이는 놓은 자리에 머뭅니다.</div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="mRec">● 녹화</button>
+        <button class="btn" id="mPlay" disabled>▶ 재생</button>
+        <span class="note" id="mRecInfo" style="margin:0"></span>
+      </div>
+      <div class="note">엉덩이는 로봇이 막는 범위만 움직입니다 (왼쪽 55~180, 오른쪽 0~135).</div>
+      <h2 style="margin-top:14px">실제 로봇과 함께</h2>
+      <label class="row" style="margin:4px 0"><input type="checkbox" id="mLive" disabled> 슬라이더를 움직이면 실제 로봇도 같이 움직이기</label>
+      <div class="note">아래 [로봇 연결]에서 먼저 연결합니다. standalone 0.1.12 이상 펌웨어가 필요합니다. Wi-Fi 때문에 0.1~0.2초 늦게 따라옵니다. 0.5초 동안 말이 없으면 로봇이 발을 멈춥니다.</div>
+      <h2 style="margin-top:14px">내 동작 (녹화를 로봇에 저장)</h2>
+      <div class="row">
+        <label style="width:auto">칸</label>
+        <select id="mSlot"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+        <input type="text" id="mTitle" placeholder="이름 (예: 인사)" size="12" maxlength="20">
+        <button class="btn" id="mSave" disabled>로봇에 저장</button>
+      </div>
+      <div class="row">
+        <label style="width:auto">반복</label><input class="num" type="number" id="mRp" value="1" min="0" max="100"> 번 (0 = 멈춤까지)
+        <button class="btn pri" id="mRPlay" disabled>▶ 로봇에서 재생</button>
+        <button class="btn" id="mList" disabled>목록</button>
+        <button class="btn" id="mDel" disabled>지우기</button>
+      </div>
+      <div class="status" id="mClipInfo"></div>
+      <div class="note">녹화는 로봇에 넣기 좋게 줄여서 보냅니다 (키프레임 200개, 60초까지). 로봇은 Wi-Fi가 느려도 스스로 매끄럽게 재생합니다. USB로 내 스케치에 넣으려면 아래 코드를 씁니다.</div>
+      <pre class="code" id="mCode"></pre>
+    </div>
+
+    <!-- 명령 미리보기 -->
+    <div class="card" id="panePreview">
+      <h2>1. 동작 고르기</h2>
+      <div class="acts" id="acts"></div>
+      <div class="row">
+        <label style="width:auto">시간 du</label><input class="num" type="number" id="inDu" value="2"> 초
+        <label style="width:auto;margin-left:10px">속도 sp</label><input class="num" type="number" id="inSp" value="100"> %
+      </div>
+      <h2 style="margin-top:12px">2. 보낼 명령 (직접 고쳐도 됩니다)</h2>
+      <textarea id="json" spellcheck="false"></textarea>
+      <ul class="msgs" id="msgs"></ul>
+      <div class="row">
+        <label style="width:auto">시작 자세</label>
+        <select id="startPose"><option value="center">가운데 (걷기 자세)</option><option value="spread">굴리기 자세</option></select>
+      </div>
+      <h2 style="margin-top:12px">3. 미리보기</h2>
+      <div class="row">
+        <button class="btn pri" id="pPlay">▶ 미리보기</button>
+        <button class="btn" id="pSlow">0.5배</button>
+        <button class="btn" id="pRewind">⟲ 처음으로</button>
+        <span class="note" id="pTime" style="margin:0"></span>
+      </div>
+      <h2 style="margin-top:12px">4. 로봇에 보내기</h2>
+      <div class="row">
+        <label style="width:auto">가상 Otto</label>
+        <select id="vSel"><option value="">없음</option></select>
+        <button class="btn" id="vSend" disabled>가상 Otto에 보내기</button>
+      </div>
+      <div class="status" id="vStatus"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn pri" id="rSend" disabled>실제 로봇에 보내기</button>
+        <span class="note" style="margin:0">아래 [로봇 연결]에서 먼저 연결합니다</span>
+      </div>
+    </div>
+
+    <!-- 실제 로봇 연결 (두 탭이 같이 씀) -->
+    <div class="card">
+      <h2>로봇 연결</h2>
+      <div class="row">
+        <label style="width:auto">실제 로봇</label>
+        <input type="text" id="rHost" value="otto.local" size="16">
+        <button class="btn" id="rConn">연결</button>
+        <button class="btn red" id="rStop" disabled>멈춤</button>
+      </div>
+      <div class="note">standalone 펌웨어(같은 공유기, http://otto.local 또는 IP 주소)일 때 됩니다. 연결해 두면 이 화면이 0.7초마다 로봇에 말을 걸어 둡니다. 화면을 닫으면 로봇이 3초 안에 스스로 멈춥니다.</div>
+      <div class="status" id="rStatus"></div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { check, plan, sampleAt, clipSample, clipSimplify, clipMessages, POSE_LIMITS, CLIP } from "/otto/interpreter.js";
+
+const $ = (id) => document.getElementById(id);
+const table = await (await fetch("/otto/motions.json", { cache: "no-store" })).json();
+const D2R = Math.PI / 180;
+
+// ======================= 3D =======================
+const canvas = $("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9eef6);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 2000);
+camera.position.set(-30, 26, 38);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 6, 0);
+controls.update();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.3);
+sun.position.set(30, 60, 20);
+scene.add(sun);
+const grid = new THREE.GridHelper(200, 40, 0x94a3b8, 0xcbd5e1);   // 한 칸 5cm
+scene.add(grid);
+const trailGeo = new THREE.BufferGeometry();
+const TRAIL_MAX = 2000;
+const trailPos = new Float32Array(TRAIL_MAX * 3);
+trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPos, 3));
+trailGeo.setDrawRange(0, 0);
+scene.add(new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x2563eb })));
+
+// 로봇 (단위 cm). 앞 = +z, 로봇의 왼쪽 = +x, 위 = +y
+const robot = new THREE.Group();      // 바닥 위치와 방향
+const body = new THREE.Group();       // 높이
+robot.add(body);
+scene.add(robot);
+// 모양은 실제 Otto I2R 사진에 맞춘 대략 치수 (큰 정육면체 머리가 낮게 앉고, 넓은 원판 발 2개)
+// body 의 y = 0 이 엉덩이 서보(YL, YR)의 회전축 높이
+const matBody = new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: .5, transparent: true, opacity: .93 });
+const matPart = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: .6 });   // 다리, 발 같은 흰 부품
+const matServo = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: .4 });  // SG90 파란 서보
+const matDark = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+const matEye = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const HEAD_W = 10, HEAD_H = 9.5, HEAD_D = 10, HEAD_UP = 1.1;   // 머리 (엉덩이 축보다 HEAD_UP 위에서 시작)
+const head = new THREE.Mesh(new RoundedBoxGeometry(HEAD_W, HEAD_H, HEAD_D, 4, 1.1), matBody);
+head.position.y = HEAD_UP + HEAD_H / 2;
+body.add(head);
+const oled = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.8), matDark);   // 앞면(+z)의 OLED 화면
+oled.position.set(0, HEAD_UP + HEAD_H * 0.55, HEAD_D / 2 + 0.02);
+body.add(oled);
+for (const x of [-1.1, 1.1]) {               // 눈
+  const eye = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.75, 28), matEye);
+  eye.position.set(x, oled.position.y + 0.2, HEAD_D / 2 + 0.04);
+  body.add(eye);
+}
+const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.25, 8, 40), new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }));
+ring.rotation.x = Math.PI / 2;                // 위의 LED 링
+ring.position.y = HEAD_UP + HEAD_H + 0.05;
+body.add(ring);
+const PIV_X = 1.7;                            // 엉덩이 축의 좌우 위치
+const bracket = new THREE.Mesh(new THREE.BoxGeometry(2 * PIV_X + 1.4, 1.2, 3.4), matPart);   // 엉덩이 서보를 잡는 틀
+bracket.position.y = HEAD_UP - 0.6;
+body.add(bracket);
+const FOOT_OUT = 3.1, LEG_DROP = 3.0;          // 엉덩이 축에서 발 원판 가운데까지 (바깥으로, 아래로)
+const FOOT_R = 3.8, FOOT_H = 0.7;              // 발 원판 (RL, RR 가 돌림)
+function makeLeg(side, color) {           // side +1 = 왼쪽(+x), -1 = 오른쪽
+  const hipServo = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.25, 2.3), matServo);   // YL / YR (몸에 고정)
+  hipServo.position.set(side * PIV_X, 0, 0.4);
+  body.add(hipServo);
+  const hip = new THREE.Group();              // 이 그룹이 엉덩이 각도만큼 돈다 (앞뒤 축)
+  hip.position.set(side * PIV_X, 0, 0);
+  const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.3, 16), matPart);
+  horn.rotation.x = Math.PI / 2;
+  horn.position.z = 1.75;
+  hip.add(horn);
+  // 다리판: 엉덩이 축에서 발 서보 위까지 비스듬히
+  const fx = side * FOOT_OUT, topY = -LEG_DROP + FOOT_H / 2 + 2.3;
+  const sx = fx + side * 0.9;                 // 발 서보는 원판 가운데보다 조금 바깥
+  const len = Math.hypot(sx, topY);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.6, len, 2.4), matPart);
+  plate.position.set(sx / 2, topY / 2, 0);
+  plate.rotation.z = Math.atan2(sx, -topY) * 1;
+  hip.add(plate);
+  const foot = new THREE.Group();             // 발: 서보는 다리와 함께, 원판만 돈다
+  foot.position.set(fx, -LEG_DROP, 0);
+  const footServo = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.3, 2.3), matServo);   // RL / RR
+  footServo.position.set(side * 0.9, FOOT_H / 2 + 1.15, 0);
+  foot.add(footServo);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 3.0), matPart);   // 서보 아래 받침
+  frame.position.set(side * 0.9, FOOT_H / 2 + 0.25, 0);
+  foot.add(frame);
+  const spinner = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(FOOT_R, FOOT_R, FOOT_H, 40), matPart);
+  spinner.add(disc);
+  const mark = new THREE.Mesh(new THREE.BoxGeometry(FOOT_R * 1.7, 0.06, 0.5), new THREE.MeshStandardMaterial({ color }));  // 도는 것이 보이게 (왼쪽 파랑, 오른쪽 주황)
+  mark.position.y = FOOT_H / 2 + 0.03;
+  spinner.add(mark);
+  foot.add(spinner);
+  hip.add(foot);
+  body.add(hip);
+  return { hip, foot: spinner, side, spin: 0, shown: 90 };
+}
+const legL = makeLeg(+1, 0x2563eb), legR = makeLeg(-1, 0xea580c);
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize);
+resize();
+
+// 발이 바닥에 닿도록 몸 높이를 정한다
+// 엉덩이가 th 만큼 돌면 원판 가운데는 (바깥 FOOT_OUT, 아래 LEG_DROP)를 돌린 자리, 원판 축도 같이 기운다
+function footLowest(angleDeg, side) {
+  const th = (angleDeg - 90) * D2R;
+  const cy = side * FOOT_OUT * Math.sin(th) - LEG_DROP * Math.cos(th);
+  return cy - FOOT_R * Math.abs(Math.sin(th)) - (FOOT_H / 2) * Math.abs(Math.cos(th));
+}
+
+// ======================= 로봇 상태 =======================
+const SERVO_DEG_PER_S = 600;   // SG90 약 0.1초 / 60도
+const ROLL_CM_PER_US = 12 / 450 / 1;   // 굴리기: 450us 에서 약 12cm/초 (대략, 나중에 실물로 맞춤)
+const WHEEL_BASE = 2 * (PIV_X + LEG_DROP);   // 굴리기 자세에서 두 원판 사이
+const pose = { x: 0, z: 0, yaw: 0 };
+let target = { yl: 90, yr: 90, fl: 0, fr: 0 };
+let trailN = 0;
+
+function resetPlace() {
+  pose.x = 0; pose.z = 0; pose.yaw = 0; trailN = 0;
+  trailGeo.setDrawRange(0, 0);
+}
+$("btnHome").onclick = resetPlace;
+
+function stepRobot(dt, move) {
+  // 엉덩이: 서보 속도만큼 따라감
+  for (const [leg, want] of [[legL, target.yl], [legR, target.yr]]) {
+    const d = want - leg.shown, lim = SERVO_DEG_PER_S * dt;
+    leg.shown += Math.max(-lim, Math.min(lim, d));
+    leg.hip.rotation.z = (leg.shown - 90) * D2R;
+  }
+  // 발: 속도만큼 돈다 (보이기용)
+  legL.spin += target.fl * 0.012 * dt;
+  legR.spin -= target.fr * 0.012 * dt;
+  legL.foot.rotation.y = legL.spin;
+  legR.foot.rotation.y = legR.spin;
+  // 몸 높이
+  body.position.y = -Math.min(footLowest(legL.shown, +1), footLowest(legR.shown, -1));
+  // 이동: 굴리기 자세(두 다리가 많이 벌어짐)는 발 속도로, 그 밖에는 동작 표의 대략 값으로
+  const rolling = Math.abs(legL.shown - 90) > 60 && Math.abs(legR.shown - 90) > 60;
+  let v = 0, w = 0;
+  if (rolling) {
+    const vl = target.fl * ROLL_CM_PER_US, vr = target.fr * ROLL_CM_PER_US;
+    v = (vl + vr) / 2;
+    w = (vr - vl) / WHEEL_BASE;
+  } else if (move) {
+    v = move.v || 0;
+    w = (move.w || 0) * D2R;
+  }
+  pose.yaw += w * dt;
+  pose.x += Math.sin(pose.yaw) * v * dt;
+  pose.z += Math.cos(pose.yaw) * v * dt;
+  robot.position.set(pose.x, 0, pose.z);
+  robot.rotation.y = pose.yaw;
+  if ((v || w) && trailN < TRAIL_MAX) {
+    trailPos.set([pose.x, 0.05, pose.z], trailN * 3);
+    trailN++;
+    trailGeo.setDrawRange(0, trailN);
+    trailGeo.attributes.position.needsUpdate = true;
+  }
+}
+
+// ======================= 그래프 =======================
+function drawChart(cv, series, lo, hi, playhead, tMax, zeroLine) {
+  const dpr = Math.min(2, window.devicePixelRatio);
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = "#f8fafc"; g.fillRect(0, 0, W, H);
+  const y = (v) => H - 4 - (v - lo) / (hi - lo) * (H - 8);
+  g.strokeStyle = "#e2e8f0"; g.lineWidth = 1;
+  for (const v of zeroLine) { g.beginPath(); g.moveTo(0, y(v)); g.lineTo(W, y(v)); g.stroke(); }
+  g.fillStyle = "#94a3b8"; g.font = "10px sans-serif";
+  g.fillText(String(hi), 2, 11); g.fillText(String(lo), 2, H - 3);
+  for (const s of series) {
+    g.strokeStyle = s.color; g.lineWidth = 2; g.beginPath();
+    s.pts.forEach(([t, v], i) => { const X = t / tMax * W, Y = y(v); i ? g.lineTo(X, Y) : g.moveTo(X, Y); });
+    g.stroke();
+  }
+  if (playhead !== null) {
+    g.strokeStyle = "#dc2626"; g.lineWidth = 1.5;
+    const X = playhead / tMax * W;
+    g.beginPath(); g.moveTo(X, 0); g.lineTo(X, H); g.stroke();
+  }
+}
+const css = getComputedStyle(document.documentElement);
+const C_L = css.getPropertyValue("--yl").trim(), C_R = css.getPropertyValue("--yr").trim();
+function chartsFor(samples, tMax, playhead) {
+  drawChart($("chartHip"), [{ color: C_L, pts: samples.map((s) => [s.t, s.yl]) }, { color: C_R, pts: samples.map((s) => [s.t, s.yr]) }],
+            0, 180, playhead, tMax, [90]);
+  const fm = Math.max(400, ...samples.map((s) => Math.max(Math.abs(s.fl), Math.abs(s.fr))));
+  drawChart($("chartFeet"), [{ color: C_L, pts: samples.map((s) => [s.t, s.fl]) }, { color: C_R, pts: samples.map((s) => [s.t, s.fr]) }],
+            -fm, fm, playhead, tMax, [0]);
+}
+
+// ======================= 탭 =======================
+let mode = "preview";
+function setMode(m) {
+  mode = m;
+  $("tabManual").classList.toggle("on", m === "manual");
+  $("tabPreview").classList.toggle("on", m === "preview");
+  $("paneManual").classList.toggle("hide", m !== "manual");
+  $("panePreview").classList.toggle("hide", m !== "preview");
+  playing = false;
+  if (m === "manual") { target = { yl: +$("sYl").value, yr: +$("sYr").value, fl: 0, fr: 0 }; manualHist = []; manualT0 = performance.now(); }
+  else { target.fl = 0; target.fr = 0; redrawPreviewCharts(); }
+}
+$("tabManual").onclick = () => setMode("manual");
+$("tabPreview").onclick = () => setMode("preview");
+
+// ======================= 직접 움직이기 =======================
+let manualHist = [], manualT0 = performance.now();
+let rec = null, recPlay = null;
+function readSliders() {
+  const v = { yl: +$("sYl").value, yr: +$("sYr").value, fl: +$("sFl").value, fr: +$("sFr").value };
+  $("vYl").textContent = v.yl + "°"; $("vYr").textContent = v.yr + "°";
+  $("vFl").textContent = v.fl; $("vFr").textContent = v.fr;
+  return v;
+}
+function setSliders(v) {
+  for (const k of ["yl", "yr", "fl", "fr"]) if (v[k] !== undefined) $("s" + k[0].toUpperCase() + k[1]).value = Math.round(v[k]);
+  manualChanged();
+}
+function manualCode(v) {
+  return `// OttoI2R 라이브러리 (내 스케치의 loop 안에)\nmoveHip(${v.yr}, ${v.yl});        // 엉덩이: 오른쪽 YR, 왼쪽 YL (90 = 가운데)\n` +
+         `ottoRollFeet(${v.fr}, ${v.fl});    // 발: 오른쪽, 왼쪽 (+ 앞으로, - 뒤로, 0 = 멈춤)`;
+}
+function manualChanged() {
+  const v = readSliders();
+  target = { ...v };
+  if (!recPlay) $("mCode").textContent = manualCode(v);
+  if (rec) {
+    const t = performance.now() - rec.t0;
+    const last = rec.keys[rec.keys.length - 1];
+    if (!last || ["yl", "yr", "fl", "fr"].some((k) => last[k] !== v[k])) rec.keys.push({ t, ...v });
+    $("mRecInfo").textContent = `녹화 중 ${(t / 1000).toFixed(1)}초, ${rec.keys.length}개`;
+  }
+}
+for (const id of ["sYl", "sYr", "sFl", "sFr"]) $(id).addEventListener("input", manualChanged);
+for (const id of ["sFl", "sFr"]) {
+  const back = () => { $(id).value = 0; manualChanged(); };
+  $(id).addEventListener("change", back);
+  $(id).addEventListener("pointerup", back);
+  $(id).addEventListener("touchend", back);
+}
+$("mCenter").onclick = () => setSliders({ yl: 90, yr: 90 });
+$("mRollPose").onclick = () => setSliders({ yl: 180, yr: 0 });
+$("mStop").onclick = () => {
+  recPlay = null; setSliders({ fl: 0, fr: 0 });
+  if (realOn && !$("mLive").checked) realSend({ c: "ot", a: "stop" });   // 로봇에서 재생 중인 내 동작도 멈춘다
+};
+$("mRec").onclick = () => {
+  if (rec) {
+    rec.keys.push({ t: performance.now() - rec.t0, ...readSliders() });
+    const done = rec; rec = null;
+    $("mRec").textContent = "● 녹화";
+    $("mPlay").disabled = done.keys.length < 2;
+    window.lastRec = done;
+    realButtons();
+    $("mRecInfo").textContent = `녹화 ${(done.keys[done.keys.length - 1].t / 1000).toFixed(1)}초`;
+    $("mCode").textContent = recCode(done.keys);
+  } else {
+    rec = { t0: performance.now(), keys: [{ t: 0, ...readSliders() }] };
+    $("mRec").textContent = "■ 녹화 끝";
+    $("mPlay").disabled = true;
+  }
+};
+$("mPlay").onclick = () => { if (window.lastRec) recPlay = { t0: performance.now(), keys: window.lastRec.keys }; };
+function recCode(keys) {
+  const lines = ["// 녹화한 움직임 (OttoI2R 라이브러리). 내 스케치의 loop 안에 넣으면 실제 로봇이 같은 순서로 움직입니다", "void myMove() {"];
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    lines.push(`  moveHip(${k.yr}, ${k.yl});  ottoRollFeet(${k.fr}, ${k.fl});`);
+    const next = keys[i + 1];
+    if (next) lines.push(`  delay(${Math.max(20, Math.round(next.t - k.t))});`);
+  }
+  lines.push("  ottoRollFeet(0, 0);", "}");
+  return lines.join("\n");
+}
+$("mCode").textContent = manualCode(readSliders());
+
+// ======================= 명령 미리보기 =======================
+let current = null;      // { norm, plan, samples }
+let playing = false, playT = 0, playRate = 1, curMove = null;
+let startState = { yl: 90, yr: 90, spread: false };
+
+const acts = $("acts");
+const actList = [...Object.entries(table.actions), ["pose", { name: "자세 정하기" }], ["stop", { name: "멈춤" }]];
+for (const [code, act] of actList) {
+  const b = document.createElement("button");
+  b.innerHTML = `<code>${code}</code>${act.name}`;
+  b.onclick = () => {
+    let cmd = { c: "ot", a: code };
+    if (code === "pose") cmd = { c: "ot", a: "pose", yl: 120, yr: 60, fl: 0, fr: 0 };
+    else if (code !== "stop") { cmd.du = +$("inDu").value; if (["wf", "wb", "rf", "rb"].includes(code)) cmd.sp = +$("inSp").value; }
+    $("json").value = JSON.stringify(cmd);
+    analyze(true);
+  };
+  b.dataset.code = code;
+  acts.appendChild(b);
+}
+for (const id of ["inDu", "inSp"]) $(id).addEventListener("change", () => {
+  try {
+    const j = JSON.parse($("json").value);
+    if (j.a && j.a !== "stop" && j.a !== "pose") { j.du = +$("inDu").value; if (["wf", "wb", "rf", "rb"].includes(j.a)) j.sp = +$("inSp").value; $("json").value = JSON.stringify(j); }
+  } catch (e) { /* 직접 고친 JSON이 깨졌으면 그대로 둔다 */ }
+  analyze(false);
+});
+$("json").addEventListener("input", () => analyze(false));
+$("startPose").addEventListener("change", () => {
+  startState = $("startPose").value === "spread" ? { yl: 180, yr: 0, spread: true } : { yl: 90, yr: 90, spread: false };
+  analyze(false);
+});
+
+function analyze(autoplay) {
+  const r = check($("json").value, table);
+  const ul = $("msgs");
+  ul.innerHTML = "";
+  const add = (cls, text) => { const li = document.createElement("li"); li.className = cls; li.textContent = text; ul.appendChild(li); };
+  r.errors.forEach((x) => add("e", x));
+  r.warnings.forEach((x) => add("w", x));
+  r.infos.forEach((x) => add("i", x));
+  for (const b of acts.children) b.classList.toggle("on", r.norm && b.dataset.code === r.norm.a);
+  if (!r.ok) {
+    current = null;
+    $("vSend").disabled = true; $("rSend").disabled = true;
+    $("pTime").textContent = "";
+    redrawPreviewCharts();
+    return;
+  }
+  const p = plan(r.norm, table, startState);
+  p.notes.forEach((x) => add("i", x));
+  add("o", `보낼 수 있습니다. 미리보기 ${(p.durationMs / 1000).toFixed(1)}초${p.endless ? " (실제로는 stop까지 계속)" : ""}`);
+  const samples = [];
+  const N = 400;
+  for (let i = 0; i <= N; i++) { const t = p.durationMs * i / N; samples.push({ t, ...sampleAt(p, t) }); }
+  current = { norm: r.norm, plan: p, samples, cmd: JSON.parse(typeof $("json").value === "string" ? $("json").value : "{}") };
+  $("vSend").disabled = !$("vSel").value;
+  $("rSend").disabled = !realOn;
+  playT = 0; playing = false;
+  if (autoplay) startPlay(1);
+  redrawPreviewCharts();
+}
+function redrawPreviewCharts() {
+  if (mode !== "preview") return;
+  if (!current) { chartsFor([], 1, null); $("chartTime").textContent = ""; return; }
+  chartsFor(current.samples, current.plan.durationMs || 1, playT);
+  $("chartTime").textContent = `${(playT / 1000).toFixed(1)} / ${(current.plan.durationMs / 1000).toFixed(1)}초`;
+}
+function startPlay(rate) {
+  if (!current) return;
+  if (playT >= current.plan.durationMs) playT = 0;
+  if (playT === 0) { legL.shown = startState.yl; legR.shown = startState.yr; }
+  playRate = rate; playing = true;
+  curMove = (table.actions[current.norm.a] && table.actions[current.norm.a].move) || null;
+}
+$("pPlay").onclick = () => startPlay(1);
+$("pSlow").onclick = () => startPlay(0.5);
+$("pRewind").onclick = () => { playT = 0; playing = false; if (current) { const s = sampleAt(current.plan, 0); target = { ...s }; } redrawPreviewCharts(); };
+
+// ======================= 보내기: 가상 Otto =======================
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
+  let j = {};
+  try { j = await r.json(); } catch (e) { /* */ }
+  return j;
+}
+async function pollVirtual() {
+  let j;
+  try { j = await api("/api/boards"); } catch (e) { return; }
+  const list = j.ottos || [];
+  const sel = $("vSel");
+  const want = list.map((o) => o.mac).join(",");
+  if (sel.dataset.list !== want) {
+    const keep = sel.value;
+    sel.innerHTML = list.length ? list.map((o) => `<option value="${o.mac}">${o.mac} (가상)</option>`).join("") : `<option value="">없음 (sim.py --otto 1 로 켜기)</option>`;
+    sel.dataset.list = want;
+    if (list.find((o) => o.mac === keep)) sel.value = keep;
+    $("vSend").disabled = !(current && sel.value);
+  }
+  const o = list.find((x) => x.mac === sel.value);
+  if (!o) { $("vStatus").textContent = ""; return; }
+  const what = o.a ? `${o.a} (${table.actions[o.a] ? table.actions[o.a].name : ""}) ${o.left < 0 ? "stop까지 계속" : o.left + "초 남음"}` : "멈춤";
+  const lastTx = o.tx && o.tx[0] ? `\n보낸 답: ${o.tx[0].text}` : "";
+  $("vStatus").textContent = `서버 ${j.server}, 그룹 ${j.group}, ${o.connected ? "접속됨" : "접속 안 됨"}\n지금: ${what}${lastTx}`;
+}
+setInterval(pollVirtual, 1000);
+pollVirtual();
+$("vSend").onclick = async () => {
+  if (!current) return;
+  const cmd = { ...current.cmd, m: $("vSel").value };
+  const r = await api("/api/cmd", cmd);
+  if (!r.ok) { $("vStatus").textContent = "보내지 못했습니다"; return; }
+  playT = 0; startPlay(1);
+};
+
+// ======================= 보내기: 실제 로봇 (standalone) =======================
+let realOn = false, realS = 0, realTimer = null, realFail = 0;
+function realStatus(text) { $("rStatus").textContent = text; }
+async function realSend(cmd) {
+  const r = await api("/api/otto/real", { host: $("rHost").value.trim(), cmd }).catch(() => ({ ok: false, error: "시뮬레이터에 연결하지 못했습니다" }));
+  if (!r.ok) realStatus("보내지 못했습니다: " + (r.error || ""));
+  return r;
+}
+// 로봇이 /ev 로 보낸 답 가운데 이 화면이 쓰는 것
+function onRobotEvent(e) {
+  if (!e || typeof e !== "object") return;
+  if (e.c === "ot" && e.a === "pose" && !e.ok) clipInfo(`로봇이 pose를 받지 않았습니다 (${e.err || ""}). standalone 0.1.12 이상인지 확인하세요.`);
+  if (e.c === "ot" && e.a === "pose" && e.err === "bad_action") $("mLive").checked = false;
+  if (e.c !== "om") return;
+  const ERR = { bad_n: "칸 번호가 틀렸습니다", bad_part: "조각이 빠졌습니다. 다시 저장하세요", bad_v: "값이 틀렸습니다", too_long: "키프레임이 너무 많습니다",
+                fs_fail: "로봇 저장 공간에 쓰지 못했습니다", no_clip: "그 칸이 비어 있습니다", busy: "AI 대화 중이라 재생하지 않습니다" };
+  if (!e.ok) { clipInfo(`로봇: ${e.a} 실패 (${ERR[e.err] || e.err})`); return; }
+  if (e.a === "list") {
+    const ls = e.ls || [];
+    clipInfo(ls.length ? "로봇에 저장된 내 동작\n" + ls.map((x) => `  ${x.n}번 ${x.tx || "(이름 없음)"}  ${(x.ms / 1000).toFixed(1)}초, ${x.k}개`).join("\n") : "로봇에 저장된 내 동작이 없습니다");
+  } else if (e.a === "save" && saving && e.n === saving.n) {
+    saving.acked++;
+    if (saving.acked >= saving.parts) { clipInfo(`로봇에 저장했습니다: ${e.n}번 ${saving.tx}  (${(saving.ms / 1000).toFixed(1)}초, 키프레임 ${saving.keys}개)`); saving = null; }
+  } else if (e.a === "play") clipInfo(`로봇이 ${e.n}번을 재생합니다`);
+  else if (e.a === "end") clipInfo(`로봇이 ${e.n}번 재생을 마쳤습니다`);
+  else if (e.a === "del") clipInfo(`로봇에서 ${e.n}번을 지웠습니다`);
+}
+function clipInfo(text) { $("mClipInfo").textContent = text; }
+let saving = null;
+async function realPoll() {
+  const host = $("rHost").value.trim();
+  const j = await api(`/api/otto/ev?host=${encodeURIComponent(host)}&s=${realS}`).catch(() => ({ ok: false, error: "시뮬레이터에 연결하지 못했습니다" }));
+  if (!j.ok) {
+    realFail++;
+    realStatus(j.error || "연결하지 못했습니다");
+    if (realFail >= 3) realDisconnect("연결이 끊겼습니다: " + (j.error || ""));
+    return;
+  }
+  realFail = 0;
+  const res = j.res || {};
+  if (typeof res.s === "number") realS = res.s;
+  for (const e of res.ev || []) { try { onRobotEvent(typeof e === "string" ? JSON.parse(e) : e); } catch (x) { /* */ } }
+  const evs = (res.ev || []).filter((e) => !(e && e.c === "om" && e.a === "list")).map((e) => typeof e === "string" ? e : JSON.stringify(e));
+  const prev = $("rStatus").dataset.ev || "";
+  const lines = evs.length ? evs.slice(-3).join("\n") : prev;
+  $("rStatus").dataset.ev = lines;
+  realStatus(`${host} 연결됨. 지금 동작: ${res.a || "멈춤"}${lines ? "\n로봇의 답: " + lines : ""}`);
+}
+function realDisconnect(msg) {
+  realOn = false;
+  clearInterval(realTimer);
+  $("rConn").textContent = "연결";
+  $("rSend").disabled = true; $("rStop").disabled = true;
+  $("mLive").checked = false;
+  realButtons();
+  if (msg) realStatus(msg);
+}
+function realButtons() {
+  for (const id of ["mLive", "mRPlay", "mList", "mDel"]) $(id).disabled = !realOn;
+  $("mSave").disabled = !(realOn && window.lastRec);
+}
+$("rConn").onclick = async () => {
+  if (realOn) { realDisconnect("연결을 끊었습니다. 로봇이 웹으로 시작한 동작은 3초 안에 멈춥니다."); return; }
+  realStatus("연결하는 중...");
+  realS = 0; realFail = 0;
+  await realPoll();
+  if (realFail) { realStatus($("rStatus").textContent); return; }
+  realOn = true;
+  $("rConn").textContent = "연결 끊기";
+  $("rSend").disabled = !current; $("rStop").disabled = false;
+  realButtons();
+  realTimer = setInterval(realPoll, 700);
+};
+
+// ---- 실제 로봇과 함께 (ot pose) ----
+let liveBusy = false, liveSentAt = 0, liveLast = null;
+$("mLive").onchange = async () => {
+  if ($("mLive").checked) {
+    if (!confirm("실제 로봇이 슬라이더를 따라 움직입니다.\n로봇을 바닥에 내려놓고, 주변에 떨어질 곳이 없는지 확인했나요?")) { $("mLive").checked = false; return; }
+    liveLast = null;
+  } else {
+    await realSend({ c: "ot", a: "stop" });
+  }
+};
+// 그리기마다 부른다. 값이 바뀌었으면 0.1초마다, 발이 도는 중이면 0.3초마다 다시 보낸다 (로봇은 0.5초 말이 없으면 발을 멈춤)
+async function liveTick(now) {
+  if (!realOn || !$("mLive").checked || mode !== "manual" || liveBusy) return;
+  const v = {};
+  for (const [k, [lo, hi]] of Object.entries(POSE_LIMITS)) v[k] = Math.max(lo, Math.min(hi, Math.round(target[k])));
+  const changed = !liveLast || ["yl", "yr", "fl", "fr"].some((k) => liveLast[k] !== v[k]);
+  const keepAlive = (v.fl || v.fr) && now - liveSentAt > 300;
+  if (!(changed && now - liveSentAt >= 100) && !keepAlive) return;
+  liveBusy = true; liveSentAt = now; liveLast = v;
+  const r = await realSend({ c: "ot", a: "pose", ...v });
+  liveBusy = false;
+  if (!r.ok) $("mLive").checked = false;
+}
+
+// ---- 내 동작 (om) ----
+const slotKeys = {};   // 이 화면에서 저장한 칸의 키프레임 (로봇에서 재생할 때 화면도 같이 보여 줌)
+$("mSave").onclick = async () => {
+  if (!realOn || !window.lastRec) return;
+  const n = +$("mSlot").value;
+  const tx = $("mTitle").value.trim() || `내 동작 ${n}`;
+  const keys = clipSimplify(window.lastRec.keys);
+  if (keys.length < 2) { clipInfo("녹화가 너무 짧습니다"); return; }
+  const msgs = clipMessages(n, tx, keys);
+  saving = { n, tx, parts: msgs.length, acked: 0, keys: keys.length, ms: keys[keys.length - 1].t };
+  clipInfo(`보내는 중... (${msgs.length}조각)`);
+  for (const m of msgs) {
+    const r = await realSend(m);
+    if (!r.ok) { clipInfo("저장하지 못했습니다: " + (r.error || "")); saving = null; return; }
+  }
+  slotKeys[n] = keys;
+  const raw = window.lastRec.keys;
+  if ((raw[raw.length - 1].t - raw[0].t) > CLIP.maxMs) clipInfo(`앞의 ${CLIP.maxMs / 1000}초만 저장합니다. 보내는 중...`);
+};
+$("mRPlay").onclick = async () => {
+  if (!realOn) return;
+  if (!confirm("실제 로봇이 움직입니다.\n로봇을 바닥에 내려놓고, 주변에 떨어질 곳이 없는지 확인했나요?")) return;
+  $("mLive").checked = false;
+  const n = +$("mSlot").value;
+  const rp = Math.max(0, Math.min(100, Math.round(+$("mRp").value || 0)));
+  const r = await realSend({ c: "om", a: "play", n, rp });
+  if (r.ok && slotKeys[n]) recPlay = { t0: performance.now(), keys: slotKeys[n], loop: rp };   // 화면도 같이 재생
+};
+$("mList").onclick = () => realSend({ c: "om", a: "list" });
+$("mDel").onclick = async () => {
+  const n = +$("mSlot").value;
+  if (!confirm(`로봇의 ${n}번 내 동작을 지울까요?`)) return;
+  realSend({ c: "om", a: "del", n });
+};
+$("rSend").onclick = async () => {
+  if (!current || !realOn) return;
+  if (!confirm("실제 로봇이 움직입니다.\n로봇을 바닥에 내려놓고, 주변에 떨어질 곳이 없는지 확인했나요?")) return;
+  $("mLive").checked = false;
+  const r = await api("/api/otto/real", { host: $("rHost").value.trim(), cmd: current.cmd });
+  if (!r.ok) { realStatus("보내지 못했습니다: " + (r.error || "")); return; }
+  realStatus(`보냈습니다: ${JSON.stringify(current.cmd)}\n로봇의 답: ${JSON.stringify(r.res)}`);
+  playT = 0; startPlay(1);
+};
+$("rStop").onclick = async () => {
+  const r = await api("/api/otto/real", { host: $("rHost").value.trim(), cmd: { c: "ot", a: "stop" } });
+  realStatus(r.ok ? "멈춤을 보냈습니다" : "보내지 못했습니다: " + (r.error || ""));
+  playing = false; target.fl = 0; target.fr = 0;
+  $("mLive").checked = false; recPlay = null;
+  if (mode === "manual") setSliders({ fl: 0, fr: 0 });
+};
+
+// ======================= 그리기 반복 =======================
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  let move = null;
+  if (mode === "preview" && playing && current) {
+    playT += dt * 1000 * playRate;
+    if (playT >= current.plan.durationMs) {
+      playT = current.plan.durationMs; playing = false;
+      startState = { ...current.plan.end };
+      $("startPose").value = startState.spread ? "spread" : "center";
+    }
+    const s = sampleAt(current.plan, playT);
+    target = { yl: s.yl, yr: s.yr, fl: s.fl, fr: s.fr };
+    move = playing ? curMove : null;
+    $("pTime").textContent = `${(playT / 1000).toFixed(1)}초  ${s.label || ""}`;
+    redrawPreviewCharts();
+  } else if (mode === "manual") {
+    if (recPlay) {
+      // 로봇(clip.h)과 같은 계산: 엉덩이는 키프레임 사이를 직선으로, 발은 그 키프레임의 속도
+      const ks = recPlay.keys, t0k = ks[0].t, len = Math.max(20, ks[ks.length - 1].t - t0k);
+      let t = now - recPlay.t0;
+      const round = Math.floor(t / len);
+      const more = recPlay.loop === 0 || round < (recPlay.loop || 1);
+      if (!more) {
+        recPlay = null; setSliders({ fl: 0, fr: 0, ...(window.lastRec && ks === window.lastRec.keys ? {} : { yl: 90, yr: 90 }) });
+        if (window.lastRec) $("mCode").textContent = recCode(window.lastRec.keys);
+      } else {
+        t -= round * len;
+        setSliders(clipSample(ks.map((k) => ({ ...k, t: k.t - t0k })), t));
+        $("mRecInfo").textContent = `재생 ${(t / 1000).toFixed(1)}초`;
+      }
+    }
+    const t = now - manualT0;
+    manualHist.push({ t, ...target });
+    while (manualHist.length && manualHist[0].t < t - 10000) manualHist.shift();
+    const t0 = manualHist.length ? manualHist[0].t : t;
+    chartsFor(manualHist.map((h) => ({ ...h, t: h.t - t0 })), Math.max(1000, t - t0), null);
+    $("chartTime").textContent = "최근 10초";
+  }
+  stepRobot(dt * (mode === "preview" ? playRate : 1), move);
+  liveTick(now);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// 처음 화면: 앞으로 걷기 2초
+$("json").value = JSON.stringify({ c: "ot", a: "wf", du: 2, sp: 100 });
+analyze(false);
+</script>
+</body>
+</html>

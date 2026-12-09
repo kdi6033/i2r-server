@@ -101,12 +101,29 @@ python sim.py --kind i2r-04                       i2r-04 (입출력 8개)
 python sim.py --group home1                       그룹 정하기 (기본: 실행할 때마다 sim-임의코드)
 python sim.py --lan                               같은 공유기의 휴대폰에서도 화면 열기
 python sim.py --no-web                            화면 없이 (자동 시험용)
+python sim.py --otto 1                            가상 Otto 로봇 1대 더 (화면 http://localhost:8000/otto)
 ```
 
 - 서버 목록은 `servers.py`에 있습니다. 키보드로 입력할 수 없는 곳(백그라운드 실행)에서는 묻지 않고 1번을 씁니다.
 - 실제 보드와 같이 쓸 때는 보드도 같은 서버여야 합니다. `setup-board.ps1`이 켜진 시뮬레이터의 서버, 그룹과 PC의 Wi-Fi를 보드에 USB로 넣습니다 (직접 넣으려면 I2R_IoT `tools/send-si.ps1`).
 - 가상 보드 MAC은 `02:`로 시작합니다. "직접 정한 주소"라 실제 기기와 겹치지 않습니다.
 - 공개 서버에서는 그룹이 실행할 때마다 바뀌어 다른 사람의 가상 보드와 섞이지 않습니다.
+
+## Otto 시뮬레이터 (/otto)
+
+`--otto 1`로 켜면 가상 Otto가 붙고 **http://localhost:8000/otto** 가 열립니다. 3D로 로봇을 보고, 명령을 미리 확인한 뒤 보냅니다.
+
+- **직접 움직이기**: 엉덩이 2개(YL 55~180도, YR 0~135도)와 발 바퀴 2개(RL, RR, ±400)를 슬라이더로 움직입니다. 발은 손을 떼면 0으로 돌아갑니다.
+  녹화, 재생, 그리고 같은 동작의 아두이노 코드(OttoI2R `moveHip`, `ottoRollFeet`)를 보여 줍니다.
+  - **실제 로봇과 함께**: 켜면 슬라이더대로 실제 로봇도 움직입니다 (`ot` `pose`, 1초에 10번쯤).
+  - **내 동작**: 녹화를 로봇의 칸(1~8)에 저장하고, 로봇이 스스로 재생합니다 (`om`). 로봇 웹 화면의 [내 동작]에서도 재생합니다.
+  - 둘 다 standalone 0.1.12 이상 펌웨어가 필요합니다 (protocol.md 10.3).
+- **명령 미리보기**: `{"c":"ot","a":"wf","du":2,"sp":100}`을 넣으면 실제 펌웨어 규칙으로 검사하고(틀린 값, 범위 밖, 안 듣는 sp는 알림), 시간 그래프와 3D로 먼저 보여 줍니다.
+- **가상 Otto에 보내기**: MQTT로 가상 Otto에 보냅니다. 답(`ack`, `err`)이 실제 로봇과 같습니다.
+- **실제 로봇에 보내기**: [로봇 연결]에서 standalone Otto(`otto.local` 또는 같은 공유기의 주소)에 연결합니다. `ot`, `om` 명령만 보냅니다. 움직이기 전에 한 번 묻고, 멈춤 버튼이 있습니다.
+
+동작 표는 `web/otto/motions.json`, 검사와 시간 계산은 `web/otto/interpreter.js`, 가상 로봇은 `otto_board.py`입니다.
+움직임 거리(`move`)는 대략값이라 실제 로봇과 다를 수 있습니다.
 
 ## 규칙 시험
 
@@ -145,7 +162,10 @@ python test_protocol.py --server broker.emqx.io --group sim-xxxx --mac 02:AB:CD:
 | 파일 | 내용 |
 |---|---|
 | `board.py` | 가상 보드 한 대 (프로토콜 규칙) |
+| `otto_board.py` | 가상 Otto 한 대 (`ot` 명령, 실제 펌웨어와 같은 답) |
 | `sim.py` | 여러 대 띄우기 + 웹 화면 서버 |
 | `web/index.html` | 화면 (외부 주소 없음, 인터넷이 없어도 열림) |
+| `web/otto.html` | Otto 3D 화면 (three.js를 인터넷에서 받음) |
+| `web/otto/motions.json`, `interpreter.js` | Otto 동작 표와 명령 검사, 시간 계산 |
 | `test_protocol.py` | 규칙 시험 모음 |
 | `start-sim.bat` | 두 번 눌러 켜기 (Windows) |

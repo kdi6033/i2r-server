@@ -6,6 +6,7 @@
   python sim.py --server 192.168.0.50             i2r-05 로컬 서버
   python sim.py --server 내서버 --user 아이디     아이디·비밀번호가 있는 서버 (비밀번호는 묻는다)
   python sim.py --no-web                          화면 없이 (Claude의 자동 시험용)
+  python sim.py --otto 1                          가상 Otto 로봇 1대도 붙인다. Otto 화면 http://localhost:8000/otto
 
 화면에서 입력 스위치를 누르면 가상 입력이 켜지고, 서버에서 온 so 명령으로 출력 LED가 켜진다.
 제어 화면에서 "입력 N"을 누르면 입력 규칙(bio), "스위치 N" 이름을 누르면 시간표(sch),
@@ -15,6 +16,7 @@
 import argparse
 import collections
 import getpass
+import ipaddress
 import json
 import os
 import random
@@ -23,12 +25,15 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board import VirtualBoard  # noqa: E402
+from otto_board import VirtualOtto  # noqa: E402
 import servers  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -242,7 +247,7 @@ def switch_server(sim, server, port, group):
     group = group or sim["group"]
     if not GROUP_RE.match(group):
         return False, "그룹은 영문, 숫자, -, _ 로 32자까지입니다"
-    if server in PUBLIC_SERVERS and len(sim["boards"]) > PUBLIC_MAX:
+    if server in PUBLIC_SERVERS and len(sim["boards"]) + len(sim.get("ottos", [])) > PUBLIC_MAX:
         return False, f"공개 서버에는 가상 보드를 {PUBLIC_MAX}대까지만 붙입니다. 시뮬레이터를 --boards {PUBLIC_MAX} 이하로 다시 켜세요"
     with sim["switch_lock"]:
         if (server, port, group) == (sim["server"], sim["port"], sim["group"]):
@@ -254,7 +259,7 @@ def switch_server(sim, server, port, group):
         try:
             print(f"[시뮬레이터] 서버를 바꿉니다: {sim['server']}:{sim['port']} 그룹 {sim['group']} "
                   f"→ {server}:{port} 그룹 {group}", flush=True)
-            for b in sim["boards"]:
+            for b in sim["boards"] + sim.get("ottos", []):
                 b.move(server, port, group, user, password)
             sim["server"], sim["port"], sim["group"] = server, port, group
             if sim.get("ui"):
@@ -281,8 +286,69 @@ def firmware_files():
     return {n for n in names if n and "/" not in n and "\\" not in n and ".." not in n}
 
 
+# ---- 실제 Otto(standalone, http://otto.local)로 전달 ----
+# 브라우저가 다른 주소로 바로 보내면 막히므로(CORS) 이 프로그램이 대신 보낸다.
+# 같은 공유기 안의 주소만 받는다: 이름.local 또는 사설 IP (192.168.x.x, 10.x.x.x, 172.16~31.x.x)
+LOCAL_NAME_RE = re.compile(r"^[A-Za-z0-9-]{1,63}\.local$")
+OTTO_WEB_FILES = {"interpreter.js": "text/javascript; charset=utf-8",
+                  "motions.json": "application/json; charset=utf-8"}
+
+
+def real_host_ok(host):
+    if not isinstance(host, str) or not host:
+        return False
+    if LOCAL_NAME_RE.match(host):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.version == 4 and ip.is_private and not ip.is_loopback
+
+
+_local_ip = {}  # otto.local → (IP, 찾은 시각). pose 는 1초에 10번쯤 보내서 이름 찾기를 매번 하지 않는다
+
+
+def _resolve(host):
+    if not host.endswith(".local"):
+        return host
+    hit = _local_ip.get(host)
+    if hit and time.time() - hit[1] < 60:
+        return hit[0]
+    try:
+        ip = socket.gethostbyname(host)
+    except OSError:
+        return host
+    if not real_host_ok(ip):     # 이름이 공유기 밖 주소로 풀리면 쓰지 않는다
+        return host
+    _local_ip[host] = (ip, time.time())
+    return ip
+
+
+def real_request(host, path, body=None, timeout=3.0):
+    """실제 로봇에 요청하고 (ok, 답 JSON 또는 오류 글)을 돌려준다."""
+    url = f"http://{_resolve(host)}{path}"
+    data = body.encode("utf-8") if body is not None else None
+    req = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET",
+                                 headers={"Content-Type": "text/plain; charset=utf-8"} if data is not None else {})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            text = r.read(65536).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return False, f"로봇이 {e.code}로 답했습니다"
+    except (urllib.error.URLError, OSError) as e:
+        reason = getattr(e, "reason", e)
+        _local_ip.pop(host, None)
+        return False, f"{host}에 연결하지 못했습니다 ({reason}). 로봇이 켜져 있고 같은 공유기인지, standalone 펌웨어인지 확인하세요"
+    try:
+        return True, json.loads(text)
+    except ValueError:
+        return False, "로봇의 답이 JSON이 아닙니다: " + text[:120]
+
+
 def make_handler(sim):
     index_path = os.path.join(HERE, "web", "index.html")
+    otto_path = os.path.join(HERE, "web", "otto.html")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -299,8 +365,8 @@ def make_handler(sim):
 
         def do_GET(self):
             u = urlparse(self.path)
-            if u.path in ("/", "/index.html"):
-                with open(index_path, "rb") as f:
+            if u.path in ("/", "/index.html", "/otto", "/otto.html"):
+                with open(otto_path if u.path.startswith("/otto") else index_path, "rb") as f:
                     body = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -308,6 +374,29 @@ def make_handler(sim):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+            elif u.path.startswith("/otto/"):
+                # Otto 화면이 쓰는 파일 (명령 해석기, 동작 표). 정해진 파일만 준다
+                name = u.path[len("/otto/"):]
+                if name not in OTTO_WEB_FILES:
+                    return self._json({"error": "not found"}, 404)
+                with open(os.path.join(HERE, "web", "otto", name), "rb") as f:
+                    body = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", OTTO_WEB_FILES[name])
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif u.path == "/api/otto/ev":
+                # 실제 로봇(standalone)의 새 알림. 화면이 0.7초마다 부른다.
+                # 로봇은 화면이 3초 동안 말이 없으면 웹으로 시작한 동작을 멈추므로, 이것이 연결 유지도 한다
+                q = parse_qs(u.query)
+                host = q.get("host", [""])[0]
+                if not real_host_ok(host):
+                    return self._json({"ok": False, "error": "같은 공유기의 주소만 됩니다 (예: otto.local, 192.168.0.10)"}, 400)
+                s = q.get("s", ["0"])[0]
+                ok, res = real_request(host, "/ev?s=" + quote(s if s.isdigit() else "0"), timeout=2.0)
+                return self._json({"ok": ok, "res": res} if ok else {"ok": False, "error": res}, 200 if ok else 502)
             elif u.path.startswith("/firmware/"):
                 # 가상보드 프로그램 (브라우저가 USB로 보드에 쓴다). firmware/ 안의 정해진 파일만 준다
                 name = u.path[len("/firmware/"):]
@@ -327,7 +416,8 @@ def make_handler(sim):
                             "choices": [{"server": h, "note": n} for h, n in servers.CHOICES],
                             "user": bool(sim.get("user")), "switching": sim.get("switching", False),
                             "topic_in": f"i2r/{sim['group']}/in", "topic_out": f"i2r/{sim['group']}/out",
-                            "boards": [b.snapshot() for b in sim["boards"]]})
+                            "boards": [b.snapshot() for b in sim["boards"]],
+                            "ottos": [o.snapshot() for o in sim.get("ottos", [])]})
             elif u.path == "/api/devices":
                 self._json({"devices": sim["ui"].snapshot() if sim.get("ui") else []})
             elif u.path == "/api/log":
@@ -358,6 +448,20 @@ def make_handler(sim):
                     return self._json({"error": "bad request"}, 400)
                 ok = sim["ui"].send(j)
                 return self._json({"ok": ok})
+            if u.path == "/api/otto/real":
+                # 실제 로봇(standalone)에 명령 하나를 보낸다: {"host":"otto.local","cmd":{...}}
+                host, cmd = j.get("host"), j.get("cmd")
+                if not real_host_ok(host):
+                    return self._json({"ok": False, "error": "같은 공유기의 주소만 됩니다 (예: otto.local, 192.168.0.10)"}, 400)
+                if not isinstance(cmd, dict) or cmd.get("c") not in ("ot", "om"):
+                    return self._json({"ok": False, "error": "이 화면은 ot(동작), om(내 동작) 명령만 보냅니다"}, 400)
+                text = json.dumps(cmd, ensure_ascii=False, separators=(",", ":"))
+                if len(text.encode("utf-8")) > 512:
+                    return self._json({"ok": False, "error": "명령이 512바이트를 넘습니다"}, 400)
+                if cmd.get("a") != "pose":   # pose 는 1초에 10번쯤 와서 기록하지 않는다
+                    sim["log"](None, "ui", f"실제 로봇 {host} ← {text}")
+                ok, res = real_request(host, "/cmd", text)
+                return self._json({"ok": ok, "res": res} if ok else {"ok": False, "error": res}, 200 if ok else 502)
             try:
                 b = sim["boards"][int(j["board"]) - 1]
             except (ValueError, KeyError, IndexError, TypeError):
@@ -389,6 +493,7 @@ def main():
     ap.add_argument("--user", default=None, help="MQTT 아이디 (있으면 비밀번호를 묻는다)")
     ap.add_argument("--group", default=None, help="토픽 그룹 (기본: 실행할 때마다 sim-임의코드)")
     ap.add_argument("--kind", default="i2r-03", choices=["i2r-02", "i2r-03", "i2r-04"], help="보드 종류")
+    ap.add_argument("--otto", type=int, default=0, help="가상 Otto 로봇 수 (기본 0). 있으면 화면이 /otto 로 열린다")
     ap.add_argument("--http-port", type=int, default=8000, help="화면 포트 (기본 8000)")
     ap.add_argument("--lan", action="store_true", help="같은 공유기의 휴대폰에서도 화면 열기")
     ap.add_argument("--no-web", action="store_true", help="화면 없이 실행")
@@ -402,6 +507,10 @@ def main():
               f"많은 대수 시험은 i2r-05나 내 서버에서 하세요.")
         a.boards = PUBLIC_MAX
     a.boards = max(1, min(a.boards, 50))
+    a.otto = max(0, min(a.otto, 5))
+    if a.server in PUBLIC_SERVERS and a.boards + a.otto > PUBLIC_MAX:
+        a.otto = max(0, PUBLIC_MAX - a.boards)
+        print(f"[시뮬레이터] 공개 서버에는 가상 보드와 Otto를 합쳐 {PUBLIC_MAX}대까지만 붙입니다. Otto {a.otto}대로 줄입니다.")
     password = getpass.getpass("MQTT 비밀번호: ") if a.user else None
     group = a.group or f"sim-{random.randrange(16**4):04x}"
     prefix = [random.randrange(256) for _ in range(4)]
@@ -410,19 +519,24 @@ def main():
     log = Log(quiet=a.quiet)
     boards = [VirtualBoard(i + 1, make_mac(prefix, i + 1), group, a.server, a.port, a.user, password,
                            kind=a.kind, ports=ports, log=log) for i in range(a.boards)]
-    sim = {"boards": boards, "log": log, "server": a.server, "port": a.port, "group": group,
+    # 가상 Otto: MAC 마지막 바이트를 0x81부터 써서 가상 보드와 겹치지 않게 한다
+    ottos = [VirtualOtto(len(boards) + i + 1, make_mac(prefix, 0x81 + i), group, a.server, a.port, a.user, password,
+                         log=log) for i in range(a.otto)]
+    sim = {"boards": boards, "ottos": ottos, "log": log, "server": a.server, "port": a.port, "group": group,
            "start_server": a.server, "start_port": a.port, "user": a.user, "password": password,
            "switch_lock": threading.Lock()}
 
     print(f"[시뮬레이터] 가상 보드 {len(boards)}대를 {a.server}:{a.port}에 붙입니다. 그룹 {group}")
-    for b in boards:
+    for b in boards + ottos:
         print(f"  보드{b.index}  {b.mac}  {b.kind}")
     print(f"  보드가 보내는 토픽 i2r/{group}/out  /  명령을 보낼 토픽 i2r/{group}/in")
     if a.server in PUBLIC_SERVERS:
         print("  공개 서버입니다. 누구나 이 토픽을 볼 수 있으니 개인 정보를 넣지 마세요.")
     print(f"  붙여 넣어 보세요: {json.dumps({'c': 'so', 'm': boards[0].mac, 'n': 0, 'v': 1})}")
+    if ottos:
+        print(f"  Otto에는: {json.dumps({'c': 'ot', 'm': ottos[0].mac, 'a': 'wf', 'du': 2})}")
 
-    for b in boards:
+    for b in boards + ottos:
         b.start()
 
     httpd = None
@@ -433,12 +547,15 @@ def main():
             httpd = ThreadingHTTPServer((host, a.http_port), make_handler(sim))
         except OSError:
             print(f"[시뮬레이터] {a.http_port}번 포트를 쓸 수 없습니다. --http-port 8001 처럼 다른 번호로 실행하세요.")
-            for b in boards:
+            for b in boards + ottos:
                 b.stop()
             return 1
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         url = f"http://localhost:{a.http_port}"
         print(f"[시뮬레이터] 화면: {url}")
+        print(f"[시뮬레이터] Otto 화면: {url}/otto")
+        if ottos:
+            url += "/otto"
         if a.lan:
             ip = lan_ip()
             if ip:
@@ -449,14 +566,14 @@ def main():
 
     try:
         while True:
-            for b in boards:
+            for b in boards + ottos:
                 b.tick()
             time.sleep(0.05)
     except KeyboardInterrupt:
         pass
     finally:
         print("\n[시뮬레이터] 끄는 중...")
-        for b in boards:
+        for b in boards + ottos:
             b.stop()
         if sim.get("ui"):
             sim["ui"].stop()

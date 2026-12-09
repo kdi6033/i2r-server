@@ -39,9 +39,10 @@ const int OTTO_SPEED_DEFAULT = 100; // 명령에 sp 가 없을 때 속도(%) = �
 const int OTTO_SPEED_MIN = 40;      // sp 하한(%)
 const int OTTO_SPEED_MAX = 200;     // sp 상한(%)
 
-enum OttoMode { OTTO_WALK, OTTO_SLIDE, OTTO_ROLL, OTTO_DANCE, OTTO_DEMO, OTTO_PATROL };
+enum OttoMode { OTTO_WALK, OTTO_SLIDE, OTTO_ROLL, OTTO_DANCE, OTTO_DEMO, OTTO_PATROL, OTTO_POSE, OTTO_CLIP };  // POSE, CLIP 는 clip.h
 
 bool hipsNeedNeutral = false; // 굴리기 자세에서 넘어와서 엉덩이를 가운데로 먼저 맞춰야 할 때 true
+bool hipsFree = false;        // pose, 내 동작(clip.h)이 엉덩이를 아무 각도에 두었을 때 true. 다음 동작이 가운데로 먼저 맞춘다
 
 // 제자리에서 오른쪽으로 돌기 (slide_right 동작): slideLeft() 와 좌우 대칭이다.
 //  - slideLeft : 오른쪽 다리(YR)만 기울이고, 왼발 시계 / 오른발 반시계
@@ -408,6 +409,12 @@ void Otto::ack(const String &code, bool ok, const char *err) {
 
 // 동작 모드에 맞게 보정값과 엉덩이 자세를 준비한다.
 void Otto::prepare(OttoMode mode) {
+  bool wasFree = hipsFree; // pose, 내 동작 뒤라면 엉덩이가 어디 있는지 모르니 가운데로 먼저 맞춘다 (굴리기는 아래에서 펼친다)
+  hipsFree = false;
+  if (wasFree && mode != OTTO_ROLL && mode != OTTO_PATROL) {
+    moveHip(90, 90);
+    delay(300);
+  }
   switch (mode) {
   case OTTO_WALK:
     ottoSetCalibration(YL_PULSE_CENTER, YR_PULSE_CENTER, WALK_TILT_R,
@@ -423,7 +430,7 @@ void Otto::prepare(OttoMode mode) {
                        SLIDE_TILT_L, RL_SPEED_US, RR_SPEED_US);
     // 굴리기 자세에서 오면 라이브러리 함수가 엉덩이를 부드럽게 가운데로 옮긴다.
     // (slideTurnRight 는 hipsNeedNeutral 을 보고 직접 가운데로 맞춘다)
-    hipsNeedNeutral = hipsSpread;
+    hipsNeedNeutral = hipsSpread || wasFree;
     hipsSpread = false;
     break;
   case OTTO_ROLL:
@@ -459,6 +466,9 @@ void Otto::prepare(OttoMode mode) {
       hipsSpread = false;
     }
     break;
+  case OTTO_POSE: // pose, 내 동작은 clip.h 가 직접 시작한다 (command 를 거치지 않음)
+  case OTTO_CLIP:
+    break;
   }
 }
 
@@ -472,8 +482,11 @@ void Otto::stop() {
   endless = false;
   if (mode != OTTO_WALK) // 걷기는 한 걸음이 끝날 때마다 발을 스스로 멈춘다
     ottoRollFeet(0, 0);
-  if (mode == OTTO_DANCE || mode == OTTO_DEMO) // 댄스·데모는 엉덩이가 기울거나 펼쳐진 채 멈출 수 있어 가운데로 세운다
+  if (mode == OTTO_DANCE || mode == OTTO_DEMO || mode == OTTO_CLIP) { // 댄스·데모·내 동작은 엉덩이가 기울거나 펼쳐진 채 멈출 수 있어 가운데로 세운다
     moveHip(90, 90);
+    hipsFree = false;
+  }
+  // pose 는 엉덩이를 그 자리에 둔다 (hipsFree 가 남아 다음 동작이 가운데로 맞춘다)
   if (mode == OTTO_DEMO) { // 데모를 멈추면 LED 데모도 끈다
     hipsSpread = false;
     lightDemoEnd();
