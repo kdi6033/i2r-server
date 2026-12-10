@@ -429,7 +429,7 @@ Otto I2R 로봇(`"t":"i2r-otto"`)은 같은 봉투(`c`, `m`)를 쓰고 아래 �
 | 펌웨어 | 받는 길 | 답이 나가는 길 |
 |---|---|---|
 | i2r.link 공식 2.4 (`i2r_link/i2r-otto`) | MQTT `i2r/{이메일}/in`, USB 시리얼, BLE(`si`만) | MQTT `i2r/{이메일}/out` (USB로 온 명령은 시리얼) |
-| standalone-0.1.12 (`standalone/i2r-otto`) | 웹 `POST /cmd`, USB 시리얼 | 웹 `GET /ev` (화면이 0.5초마다 가져감), 시리얼 |
+| standalone-0.1.13 (`standalone/i2r-otto`) | 웹 `POST /cmd`, USB 시리얼 | 웹 `GET /ev` (화면이 0.5초마다 가져감), 시리얼 |
 
 ### 10.1 명령 (→ 로봇)
 

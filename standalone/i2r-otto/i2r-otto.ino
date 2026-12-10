@@ -73,7 +73,7 @@
 // ===== 보드 정보 =====
 const char *BOARD_TYPE = "i2r-otto";
 const char *GROUP = "standalone";
-const char *VERSION = "standalone-0.1.12";
+const char *VERSION = "standalone-0.1.13";
 const char *WIFI_NS = "i2riot";  // Wi-Fi 저장 자리 (I2R_IoT 의 I2R_Net 과 같음)
 const unsigned long WEB_SILENT_STOP_MS = 3000;  // 화면이 이 시간 동안 말이 없으면 동작을 멈춘다
 
@@ -118,6 +118,7 @@ void eyesCheck();
 void eyesWake();
 void eyesStatus(const char *line1, const char *line2 = "", unsigned long holdMs = 0);
 void eyesSetIp(const char *ip);
+void eyesGuide(bool on, bool ble = false, const char *name = "");  // 와이파이 설정 안내 화면 (설정 방법 유튜브 QR)
 void clockCommand(JsonDocument &doc);
 void clockLoop();
 bool clockSynced();
@@ -450,6 +451,7 @@ void checkFactoryReset() {
   Preferences p;
   p.begin(WIFI_NS, false);
   p.clear();
+  p.putBool("ble", true);  // 다음 한 번의 부팅은 블루투스 모드 (Wi-Fi 정보를 기다린다)
   p.end();
   p.begin("cfg", false);
   p.remove("gemini");
@@ -508,12 +510,29 @@ void setup() {
   Serial.printf("==== i2r-server %s: Otto 혼자 동작 (보드 웹서버) ====\n", GROUP);
   Serial.printf("보드 %s, MAC %s, 버전 %s\n", BOARD_TYPE, wifi.mac.c_str(), VERSION);
 
+  // Wi-Fi 정보가 없을 때:
+  //  - 공장 초기화(스위치 3) 직후의 첫 부팅: 블루투스 모드로 Wi-Fi 정보를 기다린다. (표시는 이 한 번만 쓰고 지운다)
+  //  - 그 밖의 부팅(리셋, 처음 받은 로봇): 블루투스는 켜지 않는다. (와이파이 모드)
+  //  두 경우 모두 OLED 에 설정 방법 유튜브 QR 과 지금 모드를 계속 보여 준다.
+  //  맨 아래 작은 글씨: 블루투스 모드는 블루투스 이름(i2r-otto-XXXX), 와이파이 모드는 접속 주소(otto.local)
+  //  (영상: 스위치 3 으로 블루투스 모드에 들어가 Wi-Fi 를 넣는 방법. USB 로 넣어도 된다)
   if (wifiSsid.length() == 0) {
     wifiOff = true;
-    bleSetup(wifi.mac);  // 블루투스로 Wi-Fi 정보를 기다린다 (USB 로 넣어도 된다)
-    // 블루투스 대기 중에는 눈 대신 이 글씨를 계속 보여 준다 (Wi-Fi 정보를 받으면 다시 시작한다)
-    if (bleActive()) eyesStatus("블루투스 모드\nWi-Fi 설정 대기", bleName.c_str());
-    else eyesStatus("와이파이 설정", "필요해요", 6000);
+    Preferences p;
+    bool bleMode = false;
+    if (p.begin(WIFI_NS, false)) {
+      bleMode = p.getBool("ble", false);
+      if (bleMode) p.remove("ble");
+      p.end();
+    }
+    String m = wifi.mac;
+    m.replace(":", "");
+    String name = "i2r-otto-" + m.substring(m.length() - 4);  // 블루투스 이름과 같다
+    if (bleMode) bleSetup(wifi.mac);  // 블루투스로 Wi-Fi 정보를 기다린다 (USB 로 넣어도 된다)
+    if (!bleActive())
+      Serial.println("[Wi-Fi] 정보가 없습니다. 화면의 QR(https://youtu.be/fCMFfDUbqmk)로 설정 방법을 보세요.");
+    String addr = hostName + ".local";
+    eyesGuide(true, bleActive(), bleActive() ? name.c_str() : addr.c_str());  // Wi-Fi 정보를 받으면 다시 시작한다
   } else {
     WiFi.setSleep(false);
     WiFi.setAutoReconnect(true);

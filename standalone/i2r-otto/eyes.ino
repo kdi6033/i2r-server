@@ -32,6 +32,7 @@ const unsigned long EYES_SLEEP_AFTER_MS = 120000; // 2분 동안 동작이 없�
 const unsigned long EYES_FRAME_MS = 100;          // 눈동자를 움직이는 간격
 const unsigned long EYES_CHECK_MS = 120000;       // OLED 연결 확인 간격: 2분
 const unsigned long EYES_BOOT_WAIT_MS = 5000;     // 시작할 때 OLED 가 응답하길 기다리는 최대 시간
+const unsigned long EYES_WIFI_QR_MS = 20000;      // Wi-Fi 가 이 시간 동안 연결되지 않으면 설정 방법 QR 을 보여 준다
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C eyesDisplay(U8G2_R0, U8X8_PIN_NONE);
 
@@ -314,6 +315,60 @@ bool eyesStatusStep() {
   return true;
 }
 
+// ── 와이파이 설정 안내 화면 ─────────────────────
+// 왼쪽: 설정 방법 유튜브 QR, 오른쪽: 지금 모드(블루투스/와이파이), 영상보기, 이름. Wi-Fi 정보가 없으면 계속 보여 준다.
+// 다른 문구(eyesStatus)가 오면 그 문구를 먼저 보여 주고, 시간이 지나면 이 화면으로 돌아온다.
+// QR: https://youtu.be/fCMFfDUbqmk (버전 2, 25x25, 오류 정정 L). 한 줄이 한 값이고, 왼쪽 칸이 높은 비트다.
+// 휴대폰이 잘 읽도록 흰 바탕에 검은 칸으로 그린다. 한 칸 = 2x2 점 → 50x50, 둘레에 흰 여백 7점.
+// 주소를 바꾸면 이 표를 새로 만들어야 한다. (node 의 qrcode 패키지: QR.create(주소, {errorCorrectionLevel:'L'}))
+const int GUIDE_QR_N = 25;
+const uint32_t GUIDE_QR[GUIDE_QR_N] = {
+    0x01fd817f, 0x01040941, 0x01753a5d, 0x0175b45d, 0x0175e65d, 0x01049041, 0x01fd557f, 0x00008100, 0x01e52d9d,
+    0x0102a922, 0x01173070, 0x006a1ffc, 0x01feb6f7, 0x0099d771, 0x00a61596, 0x0128d1f1, 0x00473bff, 0x00013915,
+    0x01fc5d57, 0x01048512, 0x0174cdfb, 0x017520df, 0x0175b256, 0x01055a94, 0x01fd447f};
+volatile bool eyesGuideMode = false;
+// QR 을 그려야 한다는 표시. eyesNeedDraw 와 따로 둔다: setup() 이 eyesGuide() 를 부르는 순간 눈 작업이 마침
+// 눈을 그리던 중이면, 눈 작업이 eyesNeedDraw 를 false 로 지워 버려 QR 이 한 번도 그려지지 않았다.
+// 이 표시는 안내 화면 쪽에서만 지우므로 그런 일이 없다.
+volatile bool eyesGuideDirty = false;
+volatile bool eyesGuideBle = false;  // true = 블루투스 모드, false = 와이파이 모드
+bool eyesGuideFail = false;          // true = Wi-Fi 정보는 있는데 연결이 안 된다 ("연결안됨")
+char eyesGuideName[24] = "";         // 블루투스 모드: i2r-otto-XXXX, 와이파이 모드: otto.local
+
+void eyesGuide(bool on, bool ble, const char *name) {
+  strlcpy(eyesGuideName, name ? name : "", sizeof(eyesGuideName));
+  eyesGuideBle = ble;
+  eyesGuideMode = on;
+  eyesGuideDirty = true;
+  eyesNeedDraw = true;
+}
+
+void eyesDrawGuide() {
+  if (xSemaphoreTake(eyesMutex, pdMS_TO_TICKS(500))) {
+    eyesDisplay.clearBuffer();
+    eyesDisplay.setDrawColor(1);
+    eyesDisplay.drawBox(0, 0, 64, 64);  // 흰 바탕 (여백 포함)
+    eyesDisplay.setDrawColor(0);
+    const int s = 2, x0 = 7, y0 = 7;
+    for (int y = 0; y < GUIDE_QR_N; y++)
+      for (int x = 0; x < GUIDE_QR_N; x++)
+        if (GUIDE_QR[y] & (1UL << (GUIDE_QR_N - 1 - x)))
+          eyesDisplay.drawBox(x0 + x * s, y0 + y * s, s, s);
+    eyesDisplay.setDrawColor(1);
+    eyesDisplay.setFont(u8g2_font_unifont_t_korean2);  // 한글 16x16 → 오른쪽 64점에 4자
+    // 오른쪽: 지금 모드 (블루투스/와이파이), "모드", "영상보기", 맨 아래 작은 글씨로 이름 또는 주소
+    const char *lines[] = {eyesGuideBle ? "블루투스" : "와이파이", eyesGuideFail ? "연결안됨" : "모드", "영상보기"};
+    for (int i = 0; i < 3; i++)
+      eyesDisplay.drawUTF8(64 + (64 - eyesDisplay.getUTF8Width(lines[i])) / 2, 14 + i * 16, lines[i]);
+    eyesDisplay.setFont(u8g2_font_4x6_tr);  // i2r-otto-XXXX (13자 x 4점 = 52점)
+    eyesDisplay.drawStr(64 + (64 - eyesDisplay.getStrWidth(eyesGuideName)) / 2, 61, eyesGuideName);
+    eyesDisplay.sendBuffer();
+    xSemaphoreGive(eyesMutex);
+  } else {
+    eyesGuideDirty = true;  // 못 그렸으면 다시 시도
+  }
+}
+
 // ── OLED 확인 / 초기화 ──────────────────────────────────────
 void eyesTask(void *param);
 
@@ -391,17 +446,54 @@ void eyesStep() {
 
   unsigned long now = millis();
 
+  // 와이파이 설정 안내: QR 화면을 한 번 그리고 그대로 둔다. (잠들지 않는다)
+  if (eyesGuideMode) {
+    eyesLastActive = now;
+    eyesAsleep = false;
+    if (eyesGuideDirty || eyesNeedDraw) {  // eyesNeedDraw: OLED 를 다시 초기화했거나 문구가 끝났을 때
+      eyesGuideDirty = false;
+      eyesNeedDraw = false;
+      eyesDrawGuide();
+    }
+    return;
+  }
+
   // Wi-Fi 나 MQTT 가 연결되지 않았으면 화난 눈을 보여 준다. (Wi-Fi 없이 쓰는 모드는 제외, 잠들지 않는다)
+  // 20초가 지나도 연결되지 않으면 (Wi-Fi 이름·비밀번호가 틀렸거나 공유기가 없을 때) 설정 방법 QR 을 보여 준다.
+  //  오른쪽: "와이파이 / 연결안됨 / 영상보기 / otto.local". 연결은 계속 시도하고, 연결되면 보통 눈으로 돌아간다.
+  //  이때 새 Wi-Fi 정보는 COM 포트(USB)로 넣거나, 스위치 3 으로 지우고 블루투스 모드에서 넣는다.
   static bool wasAngry = false;
+  static bool wasFailQr = false;
+  static unsigned long lostSince = 0;
   if (!wifiOff && (WiFi.status() != WL_CONNECTED || !wifi.isConnectedMqtt)) {
     eyesLastActive = now;
     eyesAsleep = false;
+    if (!lostSince) lostSince = now;
+    if (now - lostSince >= EYES_WIFI_QR_MS) {
+      if (!wasFailQr || eyesNeedDraw || eyesGuideDirty) {
+        eyesGuideDirty = false;
+        String addr = hostName + ".local";
+        strlcpy(eyesGuideName, addr.c_str(), sizeof(eyesGuideName));
+        eyesGuideBle = false;
+        eyesGuideFail = true;
+        eyesDrawGuide();
+        eyesNeedDraw = false;
+        wasFailQr = true;
+        wasAngry = true;  // 연결되면 아래에서 보통 눈으로 다시 그린다
+      }
+      return;
+    }
     if (!wasAngry || eyesNeedDraw) {
       eyesDrawAngry();
       eyesNeedDraw = false;
       wasAngry = true;
     }
     return;
+  }
+  lostSince = 0;
+  if (wasFailQr) {
+    wasFailQr = false;
+    eyesGuideFail = false;
   }
   if (wasAngry) { // 연결되면 보통 눈으로 돌아간다
     wasAngry = false;

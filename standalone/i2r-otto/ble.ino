@@ -117,6 +117,6 @@ void bleLoop() {
   text.trim();
   eyesStatus("Wi-Fi 설정 받음\n다시 시작합니다", bleName.c_str());
   applySi(text);  // 맞으면 저장하고 다시 시작한다 (여기로 돌아오지 않음)
-  // 돌아왔으면 잘못된 값(SSID 없음 등)이다. 다시 기다린다.
-  eyesStatus("블루투스 모드\nWi-Fi 설정 대기", bleName.c_str());
+  // 돌아왔으면 잘못된 값(SSID 없음 등)이다. 잠깐 알리고 QR 안내 화면으로 돌아가 다시 기다린다.
+  eyesStatus("Wi-Fi 설정 오류", "다시 보내세요", 4000);
 }
