@@ -171,6 +171,7 @@ standalone을 쓰는 사용자(보드, `my_sketches/`)라면 10.4장 순서대�
 | `standalone/README.md` | standalone 설명 (쓰는 법, 화면, 동작 방식, 웹 API, 컴파일) |
 | `standalone/CLAUDE.md` | 학생 요구를 분석해 standalone으로 프로그램 만드는 순서, 코드 지도 |
 | `standalone/i2r-otto/` | ① Otto 로봇 혼자 동작: `http://otto.local`, i2r.link 로봇 화면의 모든 기능. 설명은 `standalone/i2r-otto/README.md` |
+| `local/` | ② 현장 서버: `i2r-05`(허브, 홈페이지 `page.h`), `i2r-02/03/04`(보드. `#define I2R_BOARD` 한 줄만 다름), `tools/`(MQTT 메시지 보기). 설명은 `local/README.md`, 순서는 10.5장 |
 | `docs/architecture.md` | 라이브러리 층(I2R_IoT, 브리지, I2R_Rules), AWS 기본 설치 결정, 할 일, 결정 기록 |
 | `sim/firmware/` | 가상보드 프로그램 .bin (I2R_IoT 02_PLC_Simulator, i2r-02/03/04)과 `manifest.json`. I2R_IoT, I2R_PLC가 바뀌면 `python sim/firmware/build_firmware.py`로 다시 만들고 커밋 |
 
@@ -192,8 +193,8 @@ i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고,
 
 | 그룹 | 폴더 | 구성 | 상태 |
 |---|---|---|---|
-| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ PLC `standalone-0.1.2`, Otto `standalone-0.1.11` |
-| ② 현장 서버 | `local/` | 같은 Wi-Fi의 보드 10대쯤 + i2r-05(MQTT 브로커, 홈페이지). 밖에서는 접속 안 함 | 만드는 중 |
+| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ PLC `standalone-0.1.2`, Otto `standalone-0.1.13` |
+| ② 현장 서버 | `local/` | 같은 Wi-Fi의 보드 10대쯤 + i2r-05(MQTT 브로커, 홈페이지 `http://i2r-hub.local`). 밖에서는 접속 안 함 | ✅ 허브, i2r-02/03/04 모두 `local-0.1.2` |
 | ③ 내 아마존 서버 | `aws/` | 아마존(EC2)에 MQTT, MongoDB, React 홈페이지를 "구축해 줘" 한마디로 설치. 어디서나 여러 대, 홈페이지를 마음대로 바꿈 | 만드는 중 |
 | ④ i2r 서버 이용 | (이 저장소 밖) | [i2r.link](https://i2r.link). Wi-Fi만 넣으면 PLC와 Otto가 MQTT로 연동. 서버 설치 없음 | ✅ |
 
@@ -202,6 +203,7 @@ i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고,
 사용자는 보통 이렇게 말합니다.
 - "i2r-03을 휴대폰으로 제어하고 싶어" / "standalone 올려 줘" → 그 보드 폴더를 그대로 올립니다.
 - "standalone 참고해서 ~하는 프로그램 만들어 줘", 학생이 PLC 프로그램을 요구할 때 → **`standalone/CLAUDE.md`를 먼저 읽고** 그대로 따릅니다 (요구 분석, 코드 없이 되는지, 코드 지도, 자주 나오는 요구, 확인).
+- "PLC 여러 대를 한 화면에서", "현장 서버 만들어 줘", "i2r-05를 서버로" → 10.5장.
 - "업데이트해 줘", "새 버전 있어?" → 10.4장.
 
 ### 10.1 일하는 순서
@@ -255,6 +257,17 @@ i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고,
 5. **사용자 프로그램(`my_sketches/`)**: 예제를 복사해 고친 프로그램은 자동으로 바뀌지 않습니다. 새 예제에서 바뀐 부분(`git diff <이전>..<새> -- standalone/i2r-0X/`)을 보여 주고, 원하면 사용자 변경을 지키면서 옮겨 넣은 뒤 컴파일, 업로드합니다.
 6. **확인**: 업로드했으면 시리얼이나 `/state`의 `ver`가 새 버전인지 확인합니다.
 7. **새 키트 확인**: 안내판 원문(`curl -sL https://raw.githubusercontent.com/kdi6033/i2r/main/AGENTS.md`) 5장대로, 1장 표의 키트(i2r-plc, otto, i2r-server, i2r-05 AI 챗봇) 중 작업 폴더에 없는 것이 있으면 받을지 한 번 묻습니다. 작업 폴더 `CLAUDE.md`에 "받지 않은 키트"로 적힌 것은 묻지 않습니다.
+
+### 10.5 local: 현장 서버 (`local/`)
+
+i2r-05 한 대를 서버(허브)로 만들고 i2r-02/03/04 여러 대를 한 화면(`http://i2r-hub.local`)에서 제어합니다. **먼저 [local/README.md](local/README.md)를 읽습니다.**
+
+1. **고치지 않고 쓸 때**: https://i2r.link/firmware 맨 아래 **② 현장 서버**에서 설치하라고 안내합니다. Wi-Fi도 그 화면에서 사용자가 직접 넣습니다. 허브를 먼저 설치합니다.
+2. **소스로 올릴 때**: 포트마다 무슨 보드인지 확인합니다 (허브는 ESP32-S3, PLC는 ESP32. 설정이 다릅니다). 컴파일 설정과 라이브러리는 `local/README.md`의 "소스로 설치하기"를 따릅니다. 업로드 전에 릴레이 안전을 묻습니다 (10.1장 5번).
+3. **Wi-Fi**: `sim/setup-board.ps1` (허브 `-NoMqtt`, 보드 `-Broker i2r-hub.local -MqttPort 1883 -Group local`). 이미 standalone으로 쓰던 보드는 저장된 Wi-Fi를 그대로 써서 보내지 않아도 됩니다.
+4. **확인**: `curl http://i2r-hub.local/api/state`의 `boards`에 보드가 `"online":true`로 나오는지 봅니다. 화면에는 자동으로 등록됩니다.
+5. **고칠 때**: 사용자 프로그램은 `my_sketches/`에 폴더째 복사해서 고칩니다 (10.1장 3번). 화면은 `i2r-05/page.h`, 허브 동작은 `i2r-05/i2r-05.ino`, 보드 동작은 `i2r-0X/i2r-0X.ino`입니다. 예제 자체를 고칠 때는 세 보드 폴더를 함께 고칩니다.
+6. **배포** (관리자가 요청할 때만): 네 폴더의 `.ino.merged.bin`을 `kdi6033/download`의 `i2r_server/local/`에 올리고 `versions.json`, `local/README.md`의 버전을 함께 맞춥니다.
 
 ## 안내판을 거쳐 왔다면 (처음 한 번 끝날 때)
 

@@ -16,13 +16,29 @@ i2r-05 한 대를 **현장 서버(허브)** 로 만들어, 같은 공유기에 �
 | 허브 | i2r-05 (ESP32-S3) 한 대 → 홈페이지 **http://i2r-hub.local** |
 | 보드 | i2r-02, i2r-03, i2r-04 여러 대 (10대쯤, 허브 최대 16대) |
 | 그룹 | `local` (토픽 `i2r/local/in`, `i2r/local/out`) |
+| 바로 설치 | https://i2r.link/firmware 맨 아래 **i2r_server 펌웨어 → ② 현장 서버** |
+| 펌웨어 파일 | https://github.com/kdi6033/download/tree/main/i2r_server/local |
+
+## 바로 쓰기 (프로그램 없이)
+
+준비물: i2r-05 한 대, i2r-02/03/04 한 대 이상, USB 케이블, PC의 크롬이나 엣지, 2.4GHz Wi-Fi
+
+1. **서버 설치**: i2r-05를 USB로 PC에 연결하고 https://i2r.link/firmware 를 엽니다. 맨 아래 **② 현장 서버 → i2r-05**를 누르고, Wi-Fi 칸에 SSID와 PW를 넣은 뒤 **COM 포트 선택하고 펌웨어 설치 시작**을 누릅니다.
+2. **PLC 설치**: i2r-02, i2r-03, i2r-04도 같은 방법으로 하나씩 설치합니다. **같은 Wi-Fi**를 넣습니다. 서버 주소는 넣지 않아도 PLC가 스스로 찾습니다.
+3. **화면 열기**: 같은 Wi-Fi의 휴대폰이나 PC에서 **http://i2r-hub.local** 을 엽니다. 켜져 있는 PLC가 자동으로 등록되어 나타납니다.
+   - 안 열리면 공유기 관리 화면에서 i2r-05의 IP를 찾아 `http://192.168.x.x`로 엽니다.
+   - 휴대폰에서는 [PLC 앱](https://app.i2r.link/plc-app/)을 설치하고 **현장 서버**를 골라 두면 아이콘으로 바로 열립니다.
+
+- 전체 설치는 보드에 저장된 Wi-Fi, 규칙, 스케줄을 모두 지웁니다. 이미 현장 서버로 쓰던 보드는 **앱만 설치**로 바꾸면 그대로 남습니다.
+- 설치하기 전에 릴레이에 연결된 장치가 켜져도 괜찮은지 확인합니다.
+- 프로그램을 고쳐서 쓰려면 아래 [소스로 설치하기](#소스로-설치하기-프로그램을-고칠-때)를 봅니다.
 
 ## 문서와 파일 안내
 
 | 파일 | 설명 |
 |---|---|
 | [README.md](README.md) | 이 문서. 구성, 설치, 이름으로 찾기, 동작 방식, API, 도구, 주의 |
-| [i2r-05/i2r-05.ino](i2r-05/i2r-05.ino) | **허브 펌웨어**. MQTT 서버(PicoMQTT, 1883), 웹 서버(80, 동시 8연결), 보드 목록 관리(연결됨/끊김, 상태 모으기), 홈페이지 명령을 보드 MQTT 명령으로 바꿔 보내고 답을 모아 돌려주기, 보드 이름 저장(NVS), 시간 맞추기(`st`), mDNS `i2r-hub.local` 알리기. 파일 맨 위 주석에 설정과 구조 설명 |
+| [i2r-05/i2r-05.ino](i2r-05/i2r-05.ino) | **허브 펌웨어**. MQTT 서버(PicoMQTT, 1883), 웹 서버(80, 동시 8연결), 보드 목록 관리(연결됨/끊김, 상태 모으기), 홈페이지 명령을 보드 MQTT 명령으로 바꿔 보내고 답을 모아 돌려주기, 보드 자동 등록과 지우기, 보드 이름 저장(NVS), 시간 맞추기(`st`), mDNS `i2r-hub.local` 알리기. 파일 맨 위 주석에 설정과 구조 설명 |
 | [i2r-05/page.h](i2r-05/page.h) | **홈페이지** (HTML, CSS, JS 한 파일). 보드 카드, 입력·출력 표시, 출력 스위치, 입력 규칙, 스케줄, 센서 트리거, 보정, 이름 바꾸기. `/api/state`를 1초마다 읽고 `/api/cmd`로 명령 |
 | [i2r-05/logo.h](i2r-05/logo.h) | 홈페이지 로고 그림 (`/logo.png`) |
 | [i2r-05/secrets.example.h](i2r-05/secrets.example.h) | Wi-Fi를 코드에 넣고 싶을 때 쓰는 예시. `secrets.h`로 복사해 씁니다 (`.gitignore`로 올라가지 않음). 보통은 USB로 넣으므로 필요 없습니다 |
@@ -52,7 +68,9 @@ standalone에 없는 것:
 
 standalone과 다른 점: 출력의 "⏱ 남은 시간" 표시는 없습니다 (보드가 프로토콜로 보내지 않음).
 
-## 처음 설치
+## 소스로 설치하기 (프로그램을 고칠 때)
+
+저장소를 받은 뒤 `local/` 폴더에서 합니다. 아두이노 IDE를 쓰면 보드 폴더의 `.ino`를 열고 [파일 맨 위 설명](i2r-05/i2r-05.ino)의 보드 설정을 맞춥니다. COM 번호는 내 PC에 맞게 바꿉니다.
 
 ### 1. 컴파일과 업로드
 
@@ -83,7 +101,7 @@ powershell -ExecutionPolicy Bypass -File i2r-server/sim/setup-board.ps1 -Port CO
 powershell -ExecutionPolicy Bypass -File i2r-server/sim/setup-board.ps1 -Port COM3 -Broker i2r-hub.local -MqttPort 1883 -Group local
 ```
 
-보드는 서버나 그룹 칸이 비어 있으면 `i2r-hub.local`, `local`을 스스로 넣습니다. 그래서 i2r.link 펌웨어 화면에서 Wi-Fi 이름과 비밀번호만 보내도 됩니다.
+보드는 서버나 그룹 칸이 비어 있으면 `i2r-hub.local`, `local`을 스스로 넣습니다. 그래서 https://i2r.link/firmware 화면에서 Wi-Fi 이름과 비밀번호만 보내도 됩니다.
 
 ### 3. 홈페이지 열기
 

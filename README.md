@@ -21,6 +21,24 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto 로봇)와 **같은 i2r 프로토콜**로 
 | 내가 할 일 | 펌웨어 올리기 | i2r-05에 서버 설치 | 아마존 계정, 설치 한마디 | Wi-Fi만 넣기 |
 | 서버 주인 | 없음 | 나 | 나 | i2r |
 
+### 바로 설치하기 (프로그램 없이)
+
+PC의 크롬이나 엣지에서 **[i2r.link/firmware](https://i2r.link/firmware)** 를 열고, 맨 아래 **i2r_server 펌웨어**에서 방식과 보드를 고르면 USB로 바로 설치됩니다. Wi-Fi 이름과 비밀번호도 그 화면에서 넣습니다.
+
+| 보드 | ① 혼자 동작 (standalone) | ② 현장 서버 (local) |
+|---|---|---|
+| i2r-02 | [받기](https://github.com/kdi6033/download/raw/main/i2r_server/standalone/i2r-02.ino.merged.bin) · [소스](standalone/i2r-02/) | [받기](https://github.com/kdi6033/download/raw/main/i2r_server/local/i2r-02.ino.merged.bin) · [소스](local/i2r-02/) |
+| i2r-03 | [받기](https://github.com/kdi6033/download/raw/main/i2r_server/standalone/i2r-03.ino.merged.bin) · [소스](standalone/i2r-03/) | [받기](https://github.com/kdi6033/download/raw/main/i2r_server/local/i2r-03.ino.merged.bin) · [소스](local/i2r-03/) |
+| i2r-04 | [받기](https://github.com/kdi6033/download/raw/main/i2r_server/standalone/i2r-04.ino.merged.bin) · [소스](standalone/i2r-04/) | [받기](https://github.com/kdi6033/download/raw/main/i2r_server/local/i2r-04.ino.merged.bin) · [소스](local/i2r-04/) |
+| i2r-05 (현장 서버) | | [받기](https://github.com/kdi6033/download/raw/main/i2r_server/local/i2r-05.ino.merged.bin) · [소스](local/i2r-05/) |
+| Otto 로봇 | [받기](https://github.com/kdi6033/download/raw/main/i2r_server/standalone/i2r-otto.ino.merged.bin) · [소스](standalone/i2r-otto/) | |
+| 여는 주소 | `http://i2r.local` (Otto는 `http://otto.local`) | `http://i2r-hub.local` |
+| 자세한 설명 | [standalone/README.md](standalone/README.md) | [local/README.md](local/README.md) |
+
+- **받기**는 펌웨어 파일(.bin)입니다. 설치 화면을 쓰면 따로 받지 않아도 됩니다.
+- **소스**는 아두이노 예제입니다. 이 저장소를 받아(**Code → Download ZIP**) 폴더 안의 `.ino`를 아두이노 IDE로 열면 고쳐서 쓸 수 있습니다. 필요한 라이브러리와 보드 설정은 각 설명에 있습니다.
+- 휴대폰 바탕화면 아이콘은 **[PLC 앱](https://app.i2r.link/plc-app/)** 을 설치합니다. 앱에서 혼자 동작, 현장 서버, IP 직접 입력 중 여는 곳을 고릅니다.
+
 ### 방식별 장점
 
 **standalone (혼자 동작)**
