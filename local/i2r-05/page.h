@@ -34,6 +34,8 @@ main{max-width:980px;margin:0 auto;padding:18px 12px 40px}
 .gear{border:none;background:none;font-size:22px;color:#94a3b8;cursor:pointer;padding:0}
 .gear:hover{color:#475569}
 .mac{font-size:13px;color:#64748b}
+.rmv{margin-left:auto;border:1px solid #fecaca;background:#fff;color:#b91c1c;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.rmv:hover{background:#fef2f2}
 .gone{background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 12px;font-size:14px;margin:0 8px 14px}
 .card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:22px;margin-bottom:22px;box-shadow:0 1px 3px rgba(0,0,0,.03)}
 .card h3{margin:0 0 14px}
@@ -93,14 +95,14 @@ select,input[type=number],input[type=text],input[type=time]{width:100%;padding:1
 <header><img class="logo" src="/logo.png" alt="i2r"><span class="brand">i2r 현장 서버</span><span class="hubinfo" id="hubinfo"></span><span id="off" class="off hide">허브와 연결이 끊겼습니다</span></header>
 <main>
 <div class="boards" id="boards"></div>
-<div id="waitBox" class="wait">보드를 기다리는 중입니다...<br><small>보드에 local 펌웨어를 올리고 같은 Wi-Fi에 연결하면 여기에 나타납니다.</small></div>
+<div id="waitBox" class="wait">보드를 기다리는 중입니다...<br><small>보드에 local 펌웨어를 올리고 같은 Wi-Fi에 연결하면 자동으로 등록되어 여기에 나타납니다.</small></div>
 
 <div id="panel" class="hide">
 <div class="title">
-  <h2><span id="devName"></span><button class="gear" onclick="openNames()" title="이름 변경">⚙</button></h2>
+  <h2><span id="devName"></span><button class="gear" onclick="openNames()" title="이름 변경">⚙</button><button class="rmv" onclick="removeBoard()">기기 지우기</button></h2>
   <div class="mac" id="mac"></div>
 </div>
-<div id="gone" class="gone hide">이 보드는 지금 연결이 끊겨 있습니다. 마지막으로 받은 상태를 보여 줍니다.</div>
+<div id="gone" class="gone hide">이 보드는 지금 연결이 끊겨 있습니다. 다시 켜면 저절로 연결됩니다. 더 쓰지 않으면 "기기 지우기"를 누르세요.</div>
 
 <div id="nameCard" class="card hide">
   <h3>이름 변경</h3>
@@ -255,6 +257,12 @@ function build(){
   if(!tzBuilt){const tz=$('tz');TZ.forEach(([v,l])=>tz.add(new Option(l,v)));tzBuilt=true}
   builtKey=S.m+'|'+S.in.length+'|'+S.out.length+'|'+S.sensor;
 }
+async function removeBoard(){
+  const m=S.m,n=S.name[0];
+  if(!confirm('"'+n+'" 기기를 목록에서 지울까요?\n\n기기에 저장된 규칙과 스케줄은 지워지지 않아, 켜져 있으면 계속 동작합니다.\n기기를 껐다 켜서 다시 연결하면 자동으로 등록됩니다.'))return;
+  const r=await api({c:'remove',m});if(!r)return;
+  closeM();hide('nameCard');B=B.filter(b=>b.m!==m);sel='';localStorage.removeItem('i2rSel');render();poll();
+}
 function render(){
   if(H)$('hubinfo').textContent=H.host+' · '+H.ip+' · 보드 '+H.online+'/'+B.length+'대 연결';
   renderBoards();
@@ -294,7 +302,7 @@ function fillOuts(portEl,m){
   const b=boardOf(m);if(b)b.out.forEach((_,i)=>portEl.add(new Option(bOut(m,i),i)));
   portEl.value='';
 }
-const tgt=it=>(boardOf(it.m)&&it.m.toUpperCase()!==S.m.toUpperCase()?bName(it.m)+' · ':'')+bOut(it.m||S.m,it.n);
+const tgt=it=>(it.m&&it.m.toUpperCase()!==S.m.toUpperCase()?bName(it.m)+' · ':'')+bOut(it.m||S.m,it.n);
 function delBtn(fn){const b=document.createElement('button');b.className='del';b.title='삭제';b.textContent='🗑️';b.onclick=fn;return b}
 function table(id,cols,empty,items,rowFn){
   const tb=$(id);tb.innerHTML='';

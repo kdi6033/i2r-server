@@ -21,6 +21,8 @@
 //                    목록은 {"items":[...]} 하나로, insert/delete 뒤에도 목록을 돌려준다
 //
 // [허브가 직접 하는 것]
+//   기기 등록     새 보드가 접속하면 자동으로 등록하고 저장한다 (NVS "hubboard"). 허브를 껐다 켜도 남는다
+//                지운 보드는 목록에서 사라지고, 다시 접속하면(전원을 껐다 켜기 등) 새 보드처럼 자동으로 등록된다
 //   이름(⚙)     보드 이름, 입력·출력 이름은 허브에 저장한다 (NVS "hubname", MAC별). 보드는 바꾸지 않는다
 //   시간         허브 시계(인터넷 NTP, 없으면 화면의 "동기화")를 모든 보드에 st로 맞춘다.
 //                보드가 접속하면 6초 뒤(보드가 접속 직후 5초 동안 명령을 무시하므로), 그리고 1시간마다
@@ -56,11 +58,12 @@
 #define WIFI_PASSWORD ""
 #endif
 
-const char *VERSION = "local-0.1.1";
+const char *VERSION = "local-0.1.2";
 const char *HOST_NAME = "i2r-hub";  // http://i2r-hub.local  (보드 펌웨어의 HUB_HOST와 같아야 한다)
 const char *GROUP = "local";        // 토픽 i2r/local/in, i2r/local/out (보드 펌웨어의 HUB_GROUP과 같게)
 const char *NET_NS = "hubnet";      // Wi-Fi 저장 자리
 const char *NAME_NS = "hubname";    // 보드 이름 저장 자리
+const char *BOARD_NS = "hubboard";  // 등록한 보드 저장 자리
 
 const uint8_t MAX_BOARDS = 16;
 const uint8_t MAX_CH = 8;                         // i2r-04: 입력 8, 출력 8
@@ -108,8 +111,13 @@ struct Board {
   unsigned long stDue = 0;  // 이때 시간을 맞춘다 (0 = 없음)
   String names[1 + MAX_CH * 2];
   bool namesLoaded = false;
+  bool saved = false;  // 등록 목록에 저장했는지
 };
 Board boards[MAX_BOARDS];
+
+// 지웠지만 아직 접속해 있는 보드의 MAC. 보내오는 상태를 무시한다. 접속이 끊기거나 새로 접속(hello)하면 여기서 빠져 자동 등록된다
+char removed[MAX_BOARDS][18];
+uint8_t removedCount = 0;
 
 String macKey(const char *mac) {  // NVS 키 (15자 제한): "A0B765CD4D40"
   String k = mac;
@@ -161,11 +169,47 @@ void saveNames(const Board &b) {
   }
 }
 
+bool isRemoved(const char *mac) {
+  for (uint8_t i = 0; i < removedCount; i++)
+    if (!strcasecmp(removed[i], mac)) return true;
+  return false;
+}
+
+void unRemove(const char *mac) {
+  for (uint8_t i = 0; i < removedCount; i++) {
+    if (strcasecmp(removed[i], mac)) continue;
+    removedCount--;
+    if (i != removedCount) strcpy(removed[i], removed[removedCount]);
+    return;
+  }
+}
+
+// 등록한 보드를 저장한다. 내용이 그대로면 쓰지 않는다. 가상 보드(시뮬레이터)는 저장하지 않는다
+// {"b":[[MAC,종류,버전,입력 수,출력 수,센서], ...]}
+void saveBoards() {
+  JsonDocument doc;
+  JsonArray bs = doc["b"].to<JsonArray>();
+  for (auto &b : boards) {
+    if (!b.used || b.ins + b.outs == 0) continue;
+    b.saved = true;
+    if (b.sim) continue;
+    JsonArray a = bs.add<JsonArray>();
+    a.add(b.mac); a.add(b.type); a.add(b.ver); a.add(b.ins); a.add(b.outs); a.add(b.sensor ? 1 : 0);
+  }
+  String s;
+  serializeJson(doc, s);
+  Preferences p;
+  if (!p.begin(BOARD_NS, false)) return;
+  String old = p.isKey("list") ? p.getString("list", "") : "";
+  if (s != old && p.putString("list", s) == 0) Serial.println("[보드] 등록 목록을 저장하지 못했습니다.");
+  p.end();
+}
+
 Board *findBoard(const char *mac, bool create) {
   if (!mac || strlen(mac) != 17) return nullptr;
   for (auto &b : boards)
     if (b.used && !strcasecmp(b.mac, mac)) return &b;
-  if (!create) return nullptr;
+  if (!create || isRemoved(mac)) return nullptr;  // 지운 보드는 다시 접속할 때까지 받지 않는다
   for (auto &b : boards) {
     if (b.used) continue;
     b = Board();
@@ -194,6 +238,28 @@ void setCounts(Board &b, uint8_t ins, uint8_t outs) {
   loadNames(b);
 }
 
+// 켤 때: 저장한 등록 목록을 "끊김"으로 되살린다. 보드가 접속하면 연결됨이 된다
+void loadBoards() {
+  Preferences p;
+  if (!p.begin(BOARD_NS, true)) return;  // 아직 등록한 보드가 없다
+  String s = p.isKey("list") ? p.getString("list", "") : "";
+  p.end();
+  JsonDocument doc;
+  if (s.length() == 0 || deserializeJson(doc, s)) return;
+  int n = 0;
+  for (JsonArrayConst a : doc["b"].as<JsonArrayConst>()) {
+    Board *b = findBoard(a[0] | "", true);
+    if (!b) continue;
+    b->type = a[1] | "";
+    b->ver = a[2] | "";
+    b->sensor = (a[5] | 0) == 1;
+    setCounts(*b, a[3] | 0, a[4] | 0);
+    b->saved = true;
+    n++;
+  }
+  Serial.printf("[보드] 등록된 보드 %d대\n", n);
+}
+
 void markSeen(Board &b) {
   if (!b.online) Serial.printf("[보드] %s 연결됨\n", b.mac);
   b.online = true;
@@ -201,6 +267,7 @@ void markSeen(Board &b) {
 }
 
 void onClientGone(const char *clientId) {
+  unRemove(clientId);  // 지운 보드: 다음에 접속하면 다시 등록한다
   Board *b = findBoard(clientId, false);  // 보드의 client id는 MAC (protocol.md 2장)
   if (b && b->online) {
     b->online = false;
@@ -298,9 +365,10 @@ void onOut(const char *payload) {
   if (deserializeJson(d, payload) || !d.is<JsonObject>()) return;
   JsonObjectConst j = d.as<JsonObjectConst>();
   const char *fr = j["fr"] | (j["m"] | "");
+  const char *c = j["c"] | "";
+  if (!strcmp(c, "hello")) unRemove(fr);  // 지운 보드가 새로 접속했다: 자동 등록
   Board *b = findBoard(fr, true);
   if (!b) return;
-  const char *c = j["c"] | "";
   JsonVariantConst id = j["id"];
   bool myId = wait.active && !id.isNull() && id.as<uint32_t>() == wait.id && !strcasecmp(fr, wait.mac);
 
@@ -318,6 +386,7 @@ void onOut(const char *payload) {
     b->humi = j["humi"].is<float>() ? j["humi"].as<float>() : NAN;
     if (!isnan(b->temp)) b->sensor = true;
     markSeen(*b);
+    if (!b->saved) saveBoards();  // 새 보드: 자동 등록
     if (myId) wait.gotState = true;
     return;
   }
@@ -336,6 +405,7 @@ void onOut(const char *payload) {
     b->namesLoaded = false;  // 기본 이름에 보드 종류가 들어가므로 다시 읽는다
     setCounts(*b, j["in"] | 0, j["out"] | 0);
     markSeen(*b);
+    saveBoards();  // 새 보드면 자동 등록, 아는 보드면 바뀐 것(버전 등)만
     b->stDue = millis() + ST_AFTER_HELLO_MS;
     Serial.printf("[보드] hello %s %s %s (입력 %u, 출력 %u)\n", b->mac, b->type.c_str(), b->ver.c_str(), b->ins, b->outs);
     return;
@@ -571,6 +641,21 @@ bool cmdName(JsonObjectConst j, Board &b, JsonDocument &res) {
   return true;
 }
 
+// remove: {"c":"remove","m":MAC} 보드를 목록에서 지운다. 보드에는 아무것도 보내지 않는다 (보드 안의 규칙은 그대로)
+void cmdRemove(Board &b, JsonDocument &res) {
+  String mac = b.mac;
+  if (b.online && !isRemoved(b.mac)) {  // 접속해 있으면 다음 상태 메시지로 바로 되살아나지 않게
+    if (removedCount >= MAX_BOARDS) unRemove(removed[0]);
+    strcpy(removed[removedCount++], b.mac);
+  }
+  Serial.printf("[보드] %s 지움\n", b.mac);
+  b = Board();
+  saveBoards();
+  res.clear();
+  res["c"] = "remove";
+  res["m"] = mac;
+}
+
 void handleCmd(const String &body, JsonDocument &res) {
   JsonDocument in;
   if (body.length() > 1024) return setErr(res, "?", "too_long", "");
@@ -591,6 +676,7 @@ void handleCmd(const String &body, JsonDocument &res) {
     if (cmdName(j, *b, res)) { res.clear(); fillBoard(*b, res.to<JsonObject>()); }
     return;
   }
+  if (!strcmp(c, "remove")) return cmdRemove(*b, res);
   if (!b->online) return setErr(res, c, "offline", b->mac);
 
   beginWait(b->mac);
@@ -866,6 +952,7 @@ void setup() {
   itime.begin();
   if (itime.restored() || itime.valid()) timeSrc = T_SAVED;
 
+  loadBoards();
   mqtt.subscribe(topicOut, [](const char *payload) { onOut(payload); });
   loadWifi();
   WiFi.setHostname(HOST_NAME);
