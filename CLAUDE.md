@@ -193,7 +193,7 @@ i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고,
 
 | 그룹 | 폴더 | 구성 | 상태 |
 |---|---|---|---|
-| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ PLC `standalone-0.1.2`, Otto `standalone-0.1.13` |
+| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ PLC `standalone-0.1.2`, Otto `standalone-0.1.14` |
 | ② 현장 서버 | `local/` | 같은 Wi-Fi의 보드 10대쯤 + i2r-05(MQTT 브로커, 홈페이지 `http://i2r-hub.local`). 밖에서는 접속 안 함 | ✅ 허브, i2r-02/03/04 모두 `local-0.1.2` |
 | ③ 내 아마존 서버 | `aws/` | 아마존(EC2)에 MQTT, MongoDB, React 홈페이지를 "구축해 줘" 한마디로 설치. 어디서나 여러 대, 홈페이지를 마음대로 바꿈 | 만드는 중 |
 | ④ i2r 서버 이용 | (이 저장소 밖) | [i2r.link](https://i2r.link). Wi-Fi만 넣으면 PLC와 Otto가 MQTT로 연동. 서버 설치 없음 | ✅ |

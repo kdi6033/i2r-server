@@ -73,7 +73,7 @@
 // ===== 보드 정보 =====
 const char *BOARD_TYPE = "i2r-otto";
 const char *GROUP = "standalone";
-const char *VERSION = "standalone-0.1.13";
+const char *VERSION = "standalone-0.1.14";
 const char *WIFI_NS = "i2riot";  // Wi-Fi 저장 자리 (I2R_IoT 의 I2R_Net 과 같음)
 const unsigned long WEB_SILENT_STOP_MS = 3000;  // 화면이 이 시간 동안 말이 없으면 동작을 멈춘다
 
@@ -122,6 +122,7 @@ void eyesGuide(bool on, bool ble = false, const char *name = "");  // 와이파�
 void clockCommand(JsonDocument &doc);
 void clockLoop();
 bool clockSynced();
+extern volatile bool eyesClockMode;  // eyes.ino: 지금 큰 시계를 보여 주는 중인지
 void bleSetup(const String &mac);  // ble.ino: Wi-Fi 정보가 없을 때 블루투스로 받기
 void bleLoop();
 bool bleActive();
@@ -222,7 +223,7 @@ unsigned long lastWebAt = 0;  // 화면이 마지막으로 말을 건 시각
 bool moveByWeb = false;       // 지금 동작을 웹에서 시작했는지 (시리얼로 시작한 동작은 멈추지 않는다)
 
 // GET /ev?s=번호 : 번호부터의 새 알림과 지금 상태를 돌려준다
-//   {"s":다음번호,"a":"wf","tm":"10:44","ts":1,"ev":[{..},{..}]}   a 지금 동작, tm 보드 시각, ts 시간을 맞췄는지
+//   {"s":다음번호,"a":"wf","tm":"10:44","ts":1,"ck":0,"ev":[{..},{..}]}   a 지금 동작, tm 보드 시각, ts 시간을 맞췄는지, ck 큰 시계를 보여 주는 중인지
 void sendEvents() {
   uint32_t from = server.hasArg("s") ? (uint32_t)server.arg("s").toInt() : evNext;
   if (from > evNext) from = 0;                              // 보드가 다시 켜진 경우
@@ -232,6 +233,7 @@ void sendEvents() {
   char hm[6];
   out += ",\"tm\":\"" + String(clockText(hm) ? hm : "") + "\"";
   out += ",\"ts\":" + String(clockSynced() ? 1 : 0);
+  out += ",\"ck\":" + String(eyesClockMode ? 1 : 0);
   out += ",\"ev\":[";
   for (uint32_t i = from; i < evNext; i++) {
     if (i > from) out += ',';

@@ -244,6 +244,7 @@ async function poll() {
     if (evSeq !== null) j.ev.forEach(onEv);
     evSeq = j.s;
     showAct(j.a);
+    showClock(!!j.ck);  // 새로고침했거나 다른 기기에서 켰어도 보드의 실제 상태를 따른다
     $('#bt').textContent = j.tm || '--:--'; $('#schTime').textContent = j.tm || '--:--';
     if (!j.ts && !timeSent) sendTime(false);  // 보드 시계가 맞지 않았으면 이 기기의 시각을 보낸다
   } catch (e) { setConn(false); }
@@ -268,7 +269,7 @@ function onEv(m) {
     case 'sk': onSpeak(m); break;
     case 'mu': onMusic(m); break;
     case 'ol': onLight(m); break;
-    case 'ck': clockOn = m.a === 'on'; $('#bClock').classList.toggle('on', clockOn); break;
+    case 'ck': showClock(m.a === 'on'); break;
     case 'os': onSched(m); break;
     case 'oc': onCal(m); break;
     case 'om': onClip(m); break;
@@ -500,7 +501,9 @@ function toggleDict() {
 
 // ───────── 시계, 조명, LED 데모 ─────────
 let clockOn = false, ledDemo = false;
-function toggleClock() { cmd({ c: 'ck', a: clockOn ? 'off' : 'on' }); }
+function showClock(on) { clockOn = on; $('#bClock').classList.toggle('on', on); }
+// 답을 기다리지 않고 바로 바꿔 둔다. 그래야 빨리 두 번 눌러도 켜기, 끄기가 번갈아 간다
+function toggleClock() { showClock(!clockOn); cmd({ c: 'ck', a: clockOn ? 'on' : 'off' }); }
 function lightOn() { cmd({ c: 'ol', ef: 'sd', co: $('#lgColor').value.slice(1), br: Math.round(+$('#lgPct').value * 255 / 100) }); }
 $('#lgPct').oninput = (e) => { $('#lgPctTx').textContent = e.target.value + '%'; later('lg', ledDemo ? () => cmd({ c: 'ol', ef: 'demo', br: Math.round(+e.target.value * 2.55) }) : lightOn); };
 $('#lgColor').oninput = () => later('lg', lightOn);
