@@ -142,7 +142,7 @@ python test_protocol.py --server test.mosquitto.org --group sim-xxxx --mac 02:..
 ## 6. 최신으로 업데이트
 
 `git pull --ff-only`을 하고, 시뮬레이터가 켜져 있었다면 다시 켭니다. 새로 들어온 것을 3줄 이내로 알립니다.
-standalone을 쓰는 사용자(보드, `my_sketches/`)라면 10.4장 순서대로 보드와 사용자 프로그램까지 맞춥니다.
+standalone이나 local을 쓰는 사용자(보드, `standalone/my_sketches/`, `local/my_sketches/`)라면 10.4장 순서대로 보드와 사용자 프로그램까지 맞춥니다.
 **새 키트 확인**: 안내판 원문(`curl -sL https://raw.githubusercontent.com/kdi6033/i2r/main/AGENTS.md`) 5장대로, 1장 표의 키트(i2r-plc, otto, i2r-server, i2r-05 AI 챗봇) 중 작업 폴더에 없는 것이 있으면 받을지 한 번 묻습니다. 작업 폴더 `CLAUDE.md`에 "받지 않은 키트"로 적힌 것은 묻지 않습니다.
 
 ## 7. 안전 (꼭 지키기)
@@ -210,7 +210,7 @@ i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고,
 
 1. **먼저 읽기**: `standalone/CLAUDE.md`, `standalone/README.md`, 그다음 보드 폴더의 `.ino` 맨 위 설명. 웹 화면은 `page.h`(HTML, JS 한 파일), 로고는 `logo.h`입니다.
 2. **보드 확인**: 말하지 않았으면 묻고 그 보드 폴더를 씁니다. i2r-02/04는 온습도 센서가 없어 화면에서 온도·습도 카드가 숨겨집니다.
-3. **사용자 프로그램은 복사본에서**: 예제를 고쳐 달라는 말이 없으면 `standalone/`을 고치지 않습니다. 보드 폴더를 사용자 작업 폴더(예: `my_sketches/<영문_이름>/`)로 통째로 복사하고, `.ino` 이름을 폴더 이름에 맞춘 뒤 고칩니다.
+3. **사용자 프로그램은 복사본에서**: 예제를 고쳐 달라는 말이 없으면 `standalone/`을 고치지 않습니다. 보드 폴더를 `standalone/my_sketches/<영문_이름>/`로 통째로 복사하고 (git에 올라가지 않아 `git pull`을 해도 남음), `.ino` 이름을 폴더 이름에 맞춘 뒤 고칩니다.
    예제 자체를 고칠 때는 세 보드 폴더를 함께 고칩니다.
 4. **컴파일**: 라이브러리 I2R_PLC, I2R_IoT, ArduinoJson, PubSubClient (설치는 4.1장 4번과 같음). 성공할 때까지 스스로 고칩니다.
    ```
@@ -248,13 +248,13 @@ i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고,
 
 사용자의 보드와 사용자가 만든 프로그램을 최신으로 맞춰 주는 일입니다. 순서대로 하고, 단계마다 한 줄로 알립니다.
 
-1. **저장소 받기**: 이 저장소 폴더에서 `git pull --ff-only`. 사용자가 고친 파일 때문에 받지 못하면 **지우거나 되돌리지 말고** 어떤 파일인지 알리고, 원하면 `my_sketches/`로 옮긴 뒤 다시 받습니다.
+1. **저장소 받기**: 이 저장소 폴더에서 `git pull --ff-only`. 사용자가 고친 파일 때문에 받지 못하면 **지우거나 되돌리지 말고** 어떤 파일인지 알리고, 원하면 `standalone/my_sketches/`(local이면 `local/my_sketches/`)로 옮긴 뒤 다시 받습니다.
 2. **새로 들어온 것 알리기**: `git log --oneline <이전>..<새>`로 3줄 이내. standalone이 바뀌었으면 `standalone/README.md`의 버전과 바뀐 기능을 함께 알립니다.
 3. **보드 버전 확인**: 보드가 연결되어 있으면 시리얼 첫 줄 `버전 standalone-x.y.z` 또는 `curl http://i2r.local/state`의 `ver`를 읽어 저장소의 `VERSION`과 비교합니다.
 4. **보드 업데이트** (보드가 예전 버전일 때, 사용자에게 먼저 묻기)
    - 보드 설정(Wi-Fi, 규칙, 스케줄, 이름)을 **지키면서** 바꾸려면 `arduino-cli upload`(일반 업로드) 또는 펌웨어 페이지의 **앱만 설치**를 씁니다. 전체 설치는 설정을 모두 지웁니다.
    - 업로드 전에 릴레이 안전을 묻습니다 (10.1장 5번).
-5. **사용자 프로그램(`my_sketches/`)**: 예제를 복사해 고친 프로그램은 자동으로 바뀌지 않습니다. 새 예제에서 바뀐 부분(`git diff <이전>..<새> -- standalone/i2r-0X/`)을 보여 주고, 원하면 사용자 변경을 지키면서 옮겨 넣은 뒤 컴파일, 업로드합니다.
+5. **사용자 프로그램(`standalone/my_sketches/`, `local/my_sketches/`)**: 예제를 복사해 고친 프로그램은 자동으로 바뀌지 않습니다. 새 예제에서 바뀐 부분(`git diff <이전>..<새> -- standalone/i2r-0X/`)을 보여 주고, 원하면 사용자 변경을 지키면서 옮겨 넣은 뒤 컴파일, 업로드합니다.
 6. **확인**: 업로드했으면 시리얼이나 `/state`의 `ver`가 새 버전인지 확인합니다.
 7. **새 키트 확인**: 안내판 원문(`curl -sL https://raw.githubusercontent.com/kdi6033/i2r/main/AGENTS.md`) 5장대로, 1장 표의 키트(i2r-plc, otto, i2r-server, i2r-05 AI 챗봇) 중 작업 폴더에 없는 것이 있으면 받을지 한 번 묻습니다. 작업 폴더 `CLAUDE.md`에 "받지 않은 키트"로 적힌 것은 묻지 않습니다.
 
@@ -266,7 +266,7 @@ i2r-05 한 대를 서버(허브)로 만들고 i2r-02/03/04 여러 대를 한 화
 2. **소스로 올릴 때**: 포트마다 무슨 보드인지 확인합니다 (허브는 ESP32-S3, PLC는 ESP32. 설정이 다릅니다). 컴파일 설정과 라이브러리는 `local/README.md`의 "소스로 설치하기"를 따릅니다. 업로드 전에 릴레이 안전을 묻습니다 (10.1장 5번).
 3. **Wi-Fi**: `sim/setup-board.ps1` (허브 `-NoMqtt`, 보드 `-Broker i2r-hub.local -MqttPort 1883 -Group local`). 이미 standalone으로 쓰던 보드는 저장된 Wi-Fi를 그대로 써서 보내지 않아도 됩니다.
 4. **확인**: `curl http://i2r-hub.local/api/state`의 `boards`에 보드가 `"online":true`로 나오는지 봅니다. 화면에는 자동으로 등록됩니다.
-5. **고칠 때**: 사용자 프로그램은 `my_sketches/`에 폴더째 복사해서 고칩니다 (10.1장 3번). 화면은 `i2r-05/page.h`, 허브 동작은 `i2r-05/i2r-05.ino`, 보드 동작은 `i2r-0X/i2r-0X.ino`입니다. 예제 자체를 고칠 때는 세 보드 폴더를 함께 고칩니다.
+5. **고칠 때**: 사용자 프로그램은 고칠 보드 폴더를 `local/my_sketches/<영문_이름>/`에 폴더째 복사해서 고칩니다 (허브와 보드를 함께 고치면 `<이름>_hub`, `<이름>_03`처럼 보드마다 하나씩, 10.1장 3번). 화면은 `i2r-05/page.h`, 허브 동작은 `i2r-05/i2r-05.ino`, 보드 동작은 `i2r-0X/i2r-0X.ino`입니다. 예제 자체를 고칠 때는 세 보드 폴더를 함께 고칩니다.
 6. **배포** (관리자가 요청할 때만): 네 폴더의 `.ino.merged.bin`을 `kdi6033/download`의 `i2r_server/local/`에 올리고 `versions.json`, `local/README.md`의 버전을 함께 맞춥니다.
 
 ## 안내판을 거쳐 왔다면 (처음 한 번 끝날 때)

@@ -5,7 +5,7 @@
 학생이나 사용자가 "~하는 PLC 프로그램 만들어 줘"라고 하면, 이 예제를 바탕으로 요구를 분석해 프로그램을 만듭니다.
 이 폴더의 `i2r-02/`, `i2r-03/`, `i2r-04/`는 같은 프로그램이고 `#define I2R_BOARD` 한 줄만 다릅니다.
 
-**Otto 로봇이면** 이 파일 대신 [i2r-otto/README.md](i2r-otto/README.md)를 읽습니다. Otto 요구도 같은 순서(화면만으로 되는지 먼저, 예제 원본은 고치지 않고 `my_sketches/`에 복사해서)로 하고, 보드 설정과 업로드 주의는 그 README 5장을 따릅니다.
+**Otto 로봇이면** 이 파일 대신 [i2r-otto/README.md](i2r-otto/README.md)를 읽습니다. Otto 요구도 같은 순서(화면만으로 되는지 먼저, 예제 원본은 고치지 않고 `standalone/my_sketches/`에 복사해서)로 하고, 보드 설정과 업로드 주의는 그 README 5장을 따릅니다.
 
 사용자는 초보 학생일 수 있습니다. 한국어로, 짧게, 다음에 무엇을 하면 되는지 알려 주세요.
 
@@ -31,7 +31,7 @@
 ## 2. 작업 폴더 (예제 원본은 고치지 않음)
 
 - 예제를 고쳐 달라는 말이 없으면 이 폴더(`standalone/`)는 고치지 않습니다.
-- 보드 폴더를 통째로 사용자 작업 폴더로 복사합니다: `my_sketches/<영문_이름>/` (이름은 영문 소문자, 숫자, `_`).
+- 보드 폴더를 통째로 이 폴더 안의 `my_sketches/`로 복사합니다: `standalone/my_sketches/<영문_이름>/` (이름은 영문 소문자, 숫자, `_`). 이 폴더는 git에 올라가지 않아 `git pull`을 해도 남습니다.
 - 폴더 안의 `i2r-0X.ino` 이름을 폴더 이름에 맞춰 `<영문_이름>.ino`로 바꿉니다 (Arduino 규칙).
 - `VERSION`을 바꿔 구별합니다: `"standalone-0.1.0"` → `"<영문_이름>-0.1.0"`.
 
@@ -85,12 +85,12 @@ I2R_PLC 함수: `plc.input(n)`, `plc.rising(n)`, `plc.falling(n)`, `plc.output(n
 
 1. **컴파일** (성공할 때까지 스스로 고칩니다. 사용자에게 오류를 고쳐 달라고 하지 않습니다)
    ```
-   arduino-cli compile --fqbn esp32:esp32:esp32:FlashSize=8M,PartitionScheme=huge_app my_sketches/<영문_이름>
+   arduino-cli compile --fqbn esp32:esp32:esp32:FlashSize=8M,PartitionScheme=huge_app standalone/my_sketches/<영문_이름>
    ```
    라이브러리: I2R_PLC, I2R_IoT, ArduinoJson, PubSubClient. 웹 JS를 고쳤으면 `<script>` 부분을 떼어 `node --check`로 문법을 봅니다.
 2. **업로드 전**: "릴레이 출력에 무엇이 연결되어 있나요? 켜져도 괜찮은가요?"라고 묻습니다. 저장된 스케줄, 규칙이 켜자마자 동작할 수 있습니다.
    ```
-   arduino-cli upload -p <COM> --fqbn esp32:esp32:esp32:FlashSize=8M,PartitionScheme=huge_app my_sketches/<영문_이름>
+   arduino-cli upload -p <COM> --fqbn esp32:esp32:esp32:FlashSize=8M,PartitionScheme=huge_app standalone/my_sketches/<영문_이름>
    ```
    일반 업로드는 보드에 저장된 Wi-Fi, 규칙, 이름을 지우지 않습니다. 포트를 쓸 수 없으면 시리얼 모니터를 닫아 달라고 합니다.
 3. **Wi-Fi가 없으면** 사용자가 직접 넣게 합니다: https://kdi.i2r.link/firmware 의 i2r_server 칸 "Wi-Fi 정보 보내기", 또는 기기연결(COM 포트). 비밀번호를 채팅으로 받지 않습니다.

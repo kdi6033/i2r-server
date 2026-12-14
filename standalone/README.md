@@ -104,6 +104,7 @@ i2r.link 장치 화면과 배치와 순서가 같습니다.
 | `i2r-0X/page.h` | 웹 화면 (HTML, CSS, JS 한 파일, 외부 파일 없이 인터넷 없이도 동작) |
 | `i2r-0X/logo.h` | 로고 이미지 |
 | `i2r-0X/secrets.example.h` | 개발용 Wi-Fi 견본 (`secrets.h`로 복사해 쓰고, GitHub에 올리지 않음) |
+| `my_sketches/` | 내가 만든 프로그램을 두는 곳 (git에 올라가지 않음, [README](my_sketches/README.md)) |
 | `CLAUDE.md` | Claude가 이 예제로 프로그램을 만드는 순서와 코드 지도 |
 
 필요한 라이브러리(라이브러리 매니저): **I2R_PLC, I2R_IoT, ArduinoJson, PubSubClient** (I2R_PLC는 **1.1.0 이상**(규칙 엔진 I2R_Rules), I2R_IoT는 **0.3.0 이상**)
@@ -124,7 +125,7 @@ Claude Code에서 이렇게 말하면 이 예제를 바탕으로 만들어 줍�
 - "i2r-02로 **입력 1과 2가 둘 다 켜지면** 출력 1을 켜는 기능을 화면에 넣어 줘"
 - "온도를 **5분마다 기록해서 그래프**로 보여 줘"
 
-화면 설정만으로 되는 요구면 Claude가 설정 방법을 알려 주고, 코드가 필요하면 `my_sketches/` 폴더에 복사해서 고친 뒤 컴파일과 업로드까지 합니다 ([CLAUDE.md](CLAUDE.md)).
+화면 설정만으로 되는 요구면 Claude가 설정 방법을 알려 주고, 코드가 필요하면 `standalone/my_sketches/` 폴더에 복사해서 고친 뒤 컴파일과 업로드까지 합니다 ([CLAUDE.md](CLAUDE.md)).
 
 ## 7. 주의
 

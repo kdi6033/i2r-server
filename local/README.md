@@ -50,6 +50,7 @@ i2r-05 한 대를 **현장 서버(허브)** 로 만들어, 같은 공유기에 �
 | [i2r-05/secrets.example.h](i2r-05/secrets.example.h) | Wi-Fi를 코드에 넣고 싶을 때 쓰는 예시. `secrets.h`로 복사해 씁니다 (`.gitignore`로 올라가지 않음). 보통은 USB로 넣으므로 필요 없습니다 |
 | [i2r-03/i2r-03.ino](i2r-03/i2r-03.ino) | **보드 펌웨어** (i2r-03). I2R_PLC_IoT로 i2r 프로토콜(so, bio, sch, bs, gs, st) 처리, 규칙·스케줄 저장과 실행. 서버·그룹이 비어 있으면 `i2r-hub.local`, `local`을 넣음. 입력이 켜지고 꺼질 때 바로 상태를 보내고 시리얼에 `[입력] IN1 켜짐 → MQTT 보냄` 표시 |
 | [i2r-02/i2r-02.ino](i2r-02/i2r-02.ino), [i2r-04/i2r-04.ino](i2r-04/i2r-04.ino) | i2r-02, i2r-04용. i2r-03과 `#define I2R_BOARD` 한 줄만 다릅니다 |
+| [my_sketches/](my_sketches/README.md) | **내가 만든 프로그램**을 두는 곳. 예제 폴더를 여기에 복사해서 고칩니다 (git에 올라가지 않음) |
 | `i2r-0X/ble.ino`, `i2r-05/ble.ino` | 블루투스로 Wi-Fi 받기 (Wi-Fi 정보가 없을 때만 켜짐). 네 폴더 똑같고 standalone 의 ble.ino 와도 같습니다 |
 | [tools/mqtt-watch.py](tools/mqtt-watch.py) | **MQTT 메시지 보기**. 허브로 오가는 상태, 명령, 오류, 연결/끊김을 한국어 설명과 원래 JSON으로 보여 줌 (읽기만 함) |
 | [tools/mqtt-watch.bat](tools/mqtt-watch.bat) | 두 번 눌러 `mqtt-watch.py --gs` 실행 (Windows) |
@@ -77,7 +78,7 @@ standalone과 다른 점: 출력의 "⏱ 남은 시간" 표시는 없습니다 (
 
 ## 소스로 설치하기 (프로그램을 고칠 때)
 
-저장소를 받은 뒤 `local/` 폴더에서 합니다. 아두이노 IDE를 쓰면 보드 폴더의 `.ino`를 열고 [파일 맨 위 설명](i2r-05/i2r-05.ino)의 보드 설정을 맞춥니다. COM 번호는 내 PC에 맞게 바꿉니다.
+저장소를 받은 뒤 `local/` 폴더에서 합니다. 고친 프로그램은 예제 폴더 대신 `my_sketches/`에 복사해서 만듭니다. 아두이노 IDE를 쓰면 보드 폴더의 `.ino`를 열고 [파일 맨 위 설명](i2r-05/i2r-05.ino)의 보드 설정을 맞춥니다. COM 번호는 내 PC에 맞게 바꿉니다.
 
 ### 1. 컴파일과 업로드
 

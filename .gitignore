@@ -14,6 +14,12 @@ secrets.h
 *.key
 *.crt
 
+# 사용자 프로그램 (README만 올리고 나머지는 올리지 않음)
+standalone/my_sketches/*
+!standalone/my_sketches/README.md
+local/my_sketches/*
+!local/my_sketches/README.md
+
 # 편집기, OS
 .vscode/
 .idea/
