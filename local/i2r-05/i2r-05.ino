@@ -34,6 +34,7 @@
 // [블루투스] Wi-Fi 정보가 없으면(처음 설치, 또는 SW3 를 짧게 눌러 지운 뒤) "i2r-hub-XXXX" 로 기다린다.
 //   i2r.link 펌웨어 화면의 [설정만 다시 보내기 (블루투스)]로 같은 si 를 보낸다 (ble.ino). 기다리는 동안 보드 LED 가
 //   파랗게 빠르게 깜박인다. Wi-Fi 에 붙어 있을 때는 블루투스를 켜지 않는다.
+// [상태 LED] 켜지면 빨간 불, Wi-Fi 에 연결되고 MQTT 서버가 돌면 1초에 한 번 깜박인다 (PLC, Otto 와 같음).
 // [SW3 공장 초기화] 짧게 누르면 Wi-Fi 설정만 지우고(블루투스 대기가 된다), 3초 이상 누르면 등록한 보드와
 //   이름까지 지운 뒤 다시 시작한다. 시계는 지우지 않는다.
 //
@@ -64,7 +65,7 @@
 #define WIFI_PASSWORD ""
 #endif
 
-const char *VERSION = "local-0.1.3";
+const char *VERSION = "local-0.1.4";
 const char *HOST_NAME = "i2r-hub";  // http://i2r-hub.local  (보드 펌웨어의 HUB_HOST와 같아야 한다)
 const char *GROUP = "local";        // 토픽 i2r/local/in, i2r/local/out (보드 펌웨어의 HUB_GROUP과 같게)
 const char *NET_NS = "hubnet";      // Wi-Fi 저장 자리
@@ -884,14 +885,29 @@ bool bleActive();
 
 const int STATUS_LED = 48;  // i2r-05 보드의 RGB LED
 
-// 블루투스로 기다리는 동안 LED 를 파랗게 빠르게(0.2초) 깜박인다
-void bleLed() {
+// 상태 LED (PLC, Otto 와 같은 규칙)
+//   켜질 때와 Wi-Fi 가 연결되지 않았을 때: 빨간 불 계속 켜짐
+//   Wi-Fi 에 연결되고 MQTT 서버가 돌면: 빨간 불이 1초에 한 번 깜박임
+//   블루투스로 Wi-Fi 를 기다리는 동안: 파랗게 빠르게(0.2초) 깜박임
+void updateLed() {
   static unsigned long at = 0;
-  static bool on = false;
-  if (!bleActive() || millis() - at < 100) return;
+  static bool on = true;
+  if (bleActive()) {
+    if (millis() - at < 100) return;
+    at = millis();
+    on = !on;
+    rgbLedWrite(STATUS_LED, 0, 0, on ? 40 : 0);
+    return;
+  }
+  if (WiFi.status() != WL_CONNECTED || !mqttStarted) {
+    if (!on) rgbLedWrite(STATUS_LED, 40, 0, 0);
+    on = true;
+    return;
+  }
+  if (millis() - at < 500) return;
   at = millis();
   on = !on;
-  rgbLedWrite(STATUS_LED, 0, 0, on ? 40 : 0);
+  rgbLedWrite(STATUS_LED, on ? 40 : 0, 0, 0);
 }
 
 // SW3 (i2r-05 보드: GPIO41 또는 GPIO16, 누르면 LOW. Otto 와 같은 자리)
@@ -1011,6 +1027,7 @@ void setup() {
   delay(500);
   pinMode(RESET_PIN1, INPUT_PULLUP);
   pinMode(RESET_PIN2, INPUT_PULLUP);
+  rgbLedWrite(STATUS_LED, 40, 0, 0);  // 켜지면 빨간 불 (연결되면 updateLed() 가 깜박인다)
   Serial.println();
   Serial.printf("==== i2r-server local: i2r-05 현장 서버 허브 (%s) ====\n", VERSION);
   topicIn = String("i2r/") + GROUP + "/in";
@@ -1048,6 +1065,6 @@ void loop() {
   offlineCheck();
   serialUpdate();
   bleLoop();  // 블루투스로 받은 Wi-Fi 정보 (Wi-Fi 정보가 없을 때만 켜져 있다)
-  bleLed();
+  updateLed();
   checkFactoryReset();  // SW3
 }
