@@ -18,6 +18,11 @@
 //   (i2r-server/sim/setup-board.ps1 -Port COM3 -Broker i2r-hub.local -Group local 이 PC Wi-Fi로 자동으로 보냄).
 //   서버(mqttBroker)나 그룹(g)을 비우고 보내면 이 펌웨어가 i2r-hub.local, local 을 넣는다.
 //   그래서 i2r.link 펌웨어 화면에서 Wi-Fi 이름과 비밀번호만 보내도 허브에 붙는다.
+// [블루투스] Wi-Fi 정보가 없으면(처음 설치, 또는 공장 초기화 버튼을 짧게 눌러 지운 뒤) "i2r-03-XXXX" 로 기다린다.
+//   i2r.link 펌웨어 화면의 [설정만 다시 보내기 (블루투스)]로 SSID, 비밀번호만 보내면 된다 (ble.ino).
+//   기다리는 동안 보드 LED 가 빠르게 깜박인다. Wi-Fi 에 붙어 있을 때는 블루투스를 켜지 않는다.
+// [공장 초기화 버튼] 짧게 누르면 Wi-Fi 설정만 지우고(블루투스 대기가 된다), 3초 이상 누르면
+//   규칙, 스케줄, 센서 트리거, 보정까지 지운 뒤 다시 시작한다. 보드 이름은 허브에 있어 지우지 않는다.
 //
 // [나눠 맡기]
 //   I2R_PLC_IoT (I2R_PLC 1.1.0 이상)  protocol.md의 so, bio, sch, bs, 목록, 규칙 저장, 보드끼리 연동
@@ -41,13 +46,63 @@
 #define I2R_BOARD I2R_03  // 이 폴더의 보드 (i2r-03)
 #endif
 
-const char *VERSION = "local-0.1.2";
+const char *VERSION = "local-0.1.3";
 const char *HUB_HOST = "i2r-hub.local";  // 허브(i2r-05)의 이름. 허브의 HOST_NAME + ".local"
 const char *HUB_GROUP = "local";         // 허브와 같은 그룹 (토픽 i2r/local/in, i2r/local/out)
 
 I2R_PLC plc(I2R_BOARD);
 I2R_Rules rules(plc);
 I2R_PLC_IoT iot(plc, rules);
+
+void bleSetup(const char *board, const String &mac);  // ble.ino: Wi-Fi 정보가 없을 때 블루투스로 받기
+void bleLoop();
+bool bleActive();
+
+// ble.ino 가 블루투스로 받은 {"c":"si",..} 를 넘긴다. USB 로 받은 것과 똑같이 I2R_Net 이 저장하고 다시 시작한다.
+// (I2R_Net 은 USB 에서 온 si 만 받는다. 블루투스는 Wi-Fi 정보가 없을 때만 켜지고 보드 가까이에서만 닿으므로 USB 와 같이 본다)
+void applySi(const String &text) { iot.net().inject(text.c_str(), I2R_FROM_USB); }
+
+// 공장 초기화 버튼 (I2R_PLC 의 plc.button(): i2r-04 GPIO36, i2r-02/03 GPIO34, 누르면 LOW)
+//   짧게 누르면 Wi-Fi 설정(NVS "i2riot")만 지우고, 3초 이상 누르면 규칙(NVS "i2r_rules")까지 지운 뒤 다시 시작한다.
+//   다시 시작하면 Wi-Fi 정보가 없으므로 블루투스 대기가 된다. 시계(시간대)는 지우지 않는다.
+//   누르는 동안 LED 가 켜져 있고, 3초가 지나면 빠르게 깜박인다 (길게 눌렀다는 표시). 손을 떼면 그때 지운다.
+void checkFactoryReset() {
+  if (!plc.button()) return;
+  // 누르는 동안 LED 를 켜 두고, 3초가 지나면 빠르게(0.2초) 깜박여 "길게 눌렀음"을 알린다. 손을 떼면 그때 지운다
+  unsigned long t0 = millis();
+  plc.led(true);
+  while (plc.button()) {
+    unsigned long now = millis() - t0;
+    if (now >= 3000) plc.led((now / 100) % 2 == 0);
+    delay(10);
+  }
+  unsigned long held = millis() - t0;
+  if (held < 100) return;  // 잡음 (LED 는 다음 표시에서 제자리로 돌아온다)
+  plc.led(true);
+  Preferences p;
+  if (held >= 3000) {
+    Serial.println("[초기화] 3초 이상: 규칙, 스케줄, 센서 트리거까지 모두 지웁니다");
+    p.begin("i2r_rules", false);
+    p.clear();
+    p.end();
+  }
+  p.begin("i2riot", false);
+  p.clear();
+  p.end();
+  Serial.println("[초기화] Wi-Fi 설정을 지웠습니다. 다시 시작하면 블루투스로 Wi-Fi 를 기다립니다.");
+  Serial.flush();
+  delay(1000);
+  ESP.restart();
+}
+
+// 블루투스로 기다리는 동안 보드 LED 를 빠르게(0.2초) 깜박인다. (그때는 I2R_PLC_IoT 의 LED 표시를 끈다)
+void bleLed() {
+  static unsigned long at = 0;
+  static bool on = true;
+  if (!bleActive() || millis() - at < 100) return;
+  at = millis();
+  plc.led(on = !on);
+}
 
 // Wi-Fi는 있는데 서버나 그룹이 비어 있으면 허브 기본값을 넣는다 (I2R_Net과 같은 저장 자리 "i2riot")
 void fillHubDefaults() {
@@ -77,6 +132,10 @@ void setup() {
   fillHubDefaults();
   iot.setVersion(VERSION);
   iot.begin();  // Wi-Fi, MQTT는 기다리지 않는다. 연결이 없어도 규칙과 스케줄은 돈다
+  if (!iot.net().configured()) {
+    bleSetup(plc.type(), iot.net().mac());  // 블루투스로 Wi-Fi 정보를 기다린다 (USB 로 넣어도 된다)
+    if (bleActive()) iot.setLed(false);     // LED 는 bleLed() 가 깜박인다
+  }
   Serial.printf("버전 %s. 허브 화면: http://%s\n", VERSION, HUB_HOST);
 }
 
@@ -107,4 +166,7 @@ void sendOnInputChange() {
 void loop() {
   iot.update();         // 입력, 규칙, 시간, 통신을 모두 여기서 (delay 없이)
   sendOnInputChange();  // rising, falling은 방금 iot.update() 안의 plc.update()가 정한 값
+  bleLoop();            // 블루투스로 받은 Wi-Fi 정보 (Wi-Fi 정보가 없을 때만 켜져 있다)
+  bleLed();
+  checkFactoryReset();  // 공장 초기화 버튼
 }

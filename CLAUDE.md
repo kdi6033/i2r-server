@@ -193,8 +193,8 @@ i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고,
 
 | 그룹 | 폴더 | 구성 | 상태 |
 |---|---|---|---|
-| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ PLC `standalone-0.1.2`, Otto `standalone-0.1.14` |
-| ② 현장 서버 | `local/` | 같은 Wi-Fi의 보드 10대쯤 + i2r-05(MQTT 브로커, 홈페이지 `http://i2r-hub.local`). 밖에서는 접속 안 함 | ✅ 허브, i2r-02/03/04 모두 `local-0.1.2` |
+| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ PLC `standalone-0.1.3`, Otto `standalone-0.1.15` |
+| ② 현장 서버 | `local/` | 같은 Wi-Fi의 보드 10대쯤 + i2r-05(MQTT 브로커, 홈페이지 `http://i2r-hub.local`). 밖에서는 접속 안 함 | ✅ 허브, i2r-02/03/04 모두 `local-0.1.3` |
 | ③ 내 아마존 서버 | `aws/` | 아마존(EC2)에 MQTT, MongoDB, React 홈페이지를 "구축해 줘" 한마디로 설치. 어디서나 여러 대, 홈페이지를 마음대로 바꿈 | 만드는 중 |
 | ④ i2r 서버 이용 | (이 저장소 밖) | [i2r.link](https://i2r.link). Wi-Fi만 넣으면 PLC와 Otto가 MQTT로 연동. 서버 설치 없음 | ✅ |
 
@@ -229,7 +229,7 @@ i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고,
 | 웹 API | `GET /` 화면, `GET /state` 상태(1초마다), `POST /cmd` 명령 JSON, `GET /logo.png` |
 | 명령 | protocol.md의 `so`, `bio`, `sch`, `bs`, `st`, `gs`와 같은 모양. 다른 점: 목록은 `items` 배열 하나로 답하고, insert/delete 뒤에도 목록을 돌려줌. `name`은 이 펌웨어만 |
 | 시리얼 | 같은 JSON 한 줄을 받아 같은 답. `si`(Wi-Fi 설정)는 **USB와 블루투스에서만** 받음 (웹 `/cmd`로 온 si는 unknown) |
-| 블루투스, 버튼 | Wi-Fi 정보가 없을 때만 `i2r-0X-XXXX`로 블루투스 대기 (`ble.ino`, LED 빠르게 깜박임). 공장 초기화 버튼 짧게: Wi-Fi만 지움, 3초 이상: `i2rweb`까지 지움 |
+| 블루투스, 버튼 | Wi-Fi 정보가 없을 때만 `i2r-0X-XXXX`로 블루투스 대기 (`ble.ino`, LED 빠르게 깜박임). 공장 초기화 버튼 짧게: Wi-Fi만 지움, 3초 이상: `i2rweb`까지 지움. 누르는 동안 LED 켜짐, 3초가 지나면 빠르게 깜박임, 손을 떼면 동작 (② local, Otto 도 같음) |
 | 저장 (NVS) | `i2rweb`: 규칙, 스케줄, 센서 트리거, 보정, 이름 / `i2riot`: Wi-Fi (I2R_IoT와 같은 자리) / `i2r`: 시간대, 저장된 시각 (I2R_Time) |
 | 시간 | I2R_Time + 1시간마다 NTP 다시 요청, 10분마다 시각 저장. 인터넷이 없어도 규칙, 스케줄은 보드 시계로 계속 |
 | 번호 | 사람은 1부터(OUT1), JSON은 0부터(`"n":0`) |

@@ -24,7 +24,7 @@ i2r 보드(IoT PLC i2r-02/03/04, Otto)와 서버, 웹, 시뮬레이터가 MQTT�
 | 시뮬레이터 가상 보드 (정답) | `sim/board.py` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | I2R_IoT 예제 `02_PLC_Simulator` (예전 `02_SimCheck`) | I2R_IoT `examples/02_PLC_Simulator` | ✅ | ✅ | ❌ `err unknown` | ❌ | ❌ |
 | 공식 펌웨어 (i2r.link) | i2r-02/03/04 새 펌웨어 2.1 (`i2r_link`, 규칙은 I2R_Rules). 예전 `board-i2r-0x` 2.0과 메시지, 저장 형식 같음 | 일부 (11장) | ✅ | ✅ | ✅ | ✅ |
-| standalone PLC | i2r-02/03/04 `standalone-0.1.2` (웹 `POST /cmd`, 시리얼. 규칙은 I2R_Rules) | gs, st, err (MQTT 없음) | ✅ | ✅ | ✅ | ✅ |
+| standalone PLC | i2r-02/03/04 `standalone-0.1.3` (웹 `POST /cmd`, 시리얼. 규칙은 I2R_Rules) | gs, st, err (MQTT 없음) | ✅ | ✅ | ✅ | ✅ |
 | Otto | i2r.link 2.4, standalone-0.1.11 | 10장 | | | | |
 
 ### 0.3 번호 규칙 (가장 많이 틀리는 곳)
@@ -429,7 +429,7 @@ Otto I2R 로봇(`"t":"i2r-otto"`)은 같은 봉투(`c`, `m`)를 쓰고 아래 �
 | 펌웨어 | 받는 길 | 답이 나가는 길 |
 |---|---|---|
 | i2r.link 공식 2.4 (`i2r_link/i2r-otto`) | MQTT `i2r/{이메일}/in`, USB 시리얼, BLE(`si`만) | MQTT `i2r/{이메일}/out` (USB로 온 명령은 시리얼) |
-| standalone-0.1.14 (`standalone/i2r-otto`) | 웹 `POST /cmd`, USB 시리얼 | 웹 `GET /ev` (화면이 0.5초마다 가져감), 시리얼 |
+| standalone-0.1.15 (`standalone/i2r-otto`) | 웹 `POST /cmd`, USB 시리얼 | 웹 `GET /ev` (화면이 0.5초마다 가져감), 시리얼 |
 
 ### 10.1 명령 (→ 로봇)
 

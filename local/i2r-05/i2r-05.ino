@@ -31,6 +31,11 @@
 // [Wi-Fi 설정] USB(115200)로 {"c":"si","ssid":"..","password":".."} 한 줄. 저장하고 다시 시작한다.
 //   i2r-server/sim/setup-board.ps1 -Port COM13 -NoMqtt 가 이 PC의 Wi-Fi로 자동으로 보낸다.
 //   개발용: secrets.example.h를 secrets.h로 복사해 적어도 된다 (USB로 저장한 값이 먼저).
+// [블루투스] Wi-Fi 정보가 없으면(처음 설치, 또는 SW3 를 짧게 눌러 지운 뒤) "i2r-hub-XXXX" 로 기다린다.
+//   i2r.link 펌웨어 화면의 [설정만 다시 보내기 (블루투스)]로 같은 si 를 보낸다 (ble.ino). 기다리는 동안 보드 LED 가
+//   파랗게 빠르게 깜박인다. Wi-Fi 에 붙어 있을 때는 블루투스를 켜지 않는다.
+// [SW3 공장 초기화] 짧게 누르면 Wi-Fi 설정만 지우고(블루투스 대기가 된다), 3초 이상 누르면 등록한 보드와
+//   이름까지 지운 뒤 다시 시작한다. 시계는 지우지 않는다.
 //
 // [보드 설정] ESP32S3 Dev Module, Flash 16MB, PSRAM OPI, Partition 3MB APP/9MB FATFS, 업로드 115200
 //   arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,UploadSpeed=115200 i2r-05
@@ -44,6 +49,7 @@
 #include <NetworkServer.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
+#include <esp_mac.h>
 #include <ArduinoJson.h>
 #include <PicoMQTT.h>
 #include <I2R_Time.h>
@@ -58,7 +64,7 @@
 #define WIFI_PASSWORD ""
 #endif
 
-const char *VERSION = "local-0.1.2";
+const char *VERSION = "local-0.1.3";
 const char *HOST_NAME = "i2r-hub";  // http://i2r-hub.local  (보드 펌웨어의 HUB_HOST와 같아야 한다)
 const char *GROUP = "local";        // 토픽 i2r/local/in, i2r/local/out (보드 펌웨어의 HUB_GROUP과 같게)
 const char *NET_NS = "hubnet";      // Wi-Fi 저장 자리
@@ -869,6 +875,64 @@ void applySi(const String &text) {
   ESP.restart();
 }
 
+// ======================================================================
+// 블루투스로 Wi-Fi 받기 (ble.ino), SW3 공장 초기화
+// ======================================================================
+void bleSetup(const char *board, const String &mac);  // ble.ino: Wi-Fi 정보가 없을 때 블루투스로 받기
+void bleLoop();
+bool bleActive();
+
+const int STATUS_LED = 48;  // i2r-05 보드의 RGB LED
+
+// 블루투스로 기다리는 동안 LED 를 파랗게 빠르게(0.2초) 깜박인다
+void bleLed() {
+  static unsigned long at = 0;
+  static bool on = false;
+  if (!bleActive() || millis() - at < 100) return;
+  at = millis();
+  on = !on;
+  rgbLedWrite(STATUS_LED, 0, 0, on ? 40 : 0);
+}
+
+// SW3 (i2r-05 보드: GPIO41 또는 GPIO16, 누르면 LOW. Otto 와 같은 자리)
+//   짧게 누르면 Wi-Fi 설정만 지우고, 3초 이상 누르면 등록한 보드와 이름까지 지운 뒤 다시 시작한다.
+//   다시 시작하면 Wi-Fi 정보가 없으므로 블루투스 대기가 된다.
+//   누르는 동안 LED 가 빨갛게 켜져 있고, 3초가 지나면 빠르게 깜박인다 (길게 눌렀다는 표시). 손을 떼면 그때 지운다.
+const int RESET_PIN1 = 41, RESET_PIN2 = 16;
+bool resetPressed() { return digitalRead(RESET_PIN1) == LOW || digitalRead(RESET_PIN2) == LOW; }
+void resetLed(bool on) { rgbLedWrite(STATUS_LED, on ? 40 : 0, 0, 0); }  // 누르는 동안 빨간 LED
+
+void checkFactoryReset() {
+  if (!resetPressed()) return;
+  // 누르는 동안 LED 를 켜 두고, 3초가 지나면 빠르게(0.2초) 깜박여 "길게 눌렀음"을 알린다. 손을 떼면 그때 지운다
+  unsigned long t0 = millis();
+  resetLed(true);
+  while (resetPressed()) {
+    unsigned long now = millis() - t0;
+    if (now >= 3000) resetLed((now / 100) % 2 == 0);
+    delay(10);
+  }
+  unsigned long held = millis() - t0;
+  if (held < 100) return;  // 잡음 (LED 는 다음 표시에서 제자리로 돌아온다)
+  resetLed(true);
+  Preferences p;
+  if (held >= 3000) {
+    Serial.println("[초기화] 3초 이상: 등록한 보드와 이름까지 모두 지웁니다");
+    for (const char *ns : {BOARD_NS, NAME_NS}) {
+      p.begin(ns, false);
+      p.clear();
+      p.end();
+    }
+  }
+  p.begin(NET_NS, false);
+  p.clear();
+  p.end();
+  Serial.println("[초기화] Wi-Fi 설정을 지웠습니다. 다시 시작하면 블루투스로 Wi-Fi 를 기다립니다.");
+  Serial.flush();
+  delay(1000);
+  ESP.restart();
+}
+
 void serialUpdate() {
   static String buf;
   while (Serial.available()) {
@@ -896,6 +960,7 @@ void wifiUpdate() {
     if (millis() - lastTry >= 10000) {
       lastTry = millis();
       Serial.println("[Wi-Fi] 설정이 없습니다. USB로 {\"c\":\"si\",\"ssid\":\"..\",\"password\":\"..\"} 를 보내세요.");
+      if (bleActive()) Serial.println("        또는 i2r.link 펌웨어 화면의 [설정만 다시 보내기 (블루투스)] 로 보내세요.");
     }
     return;
   }
@@ -944,6 +1009,8 @@ void offlineCheck() {
 void setup() {
   Serial.begin(115200);
   delay(500);
+  pinMode(RESET_PIN1, INPUT_PULLUP);
+  pinMode(RESET_PIN2, INPUT_PULLUP);
   Serial.println();
   Serial.printf("==== i2r-server local: i2r-05 현장 서버 허브 (%s) ====\n", VERSION);
   topicIn = String("i2r/") + GROUP + "/in";
@@ -963,6 +1030,13 @@ void setup() {
     WiFi.setAutoReconnect(true);
     WiFi.begin(wifiSsid.c_str(), wifiPw.c_str());
     Serial.printf("[Wi-Fi] \"%s\" 연결 시도 중...\n", wifiSsid.c_str());
+  } else {
+    // MAC 은 칩에서 바로 읽는다. Wi-Fi 가 아직 시작되기 전이라 WiFi.macAddress() 는 00:00:00:00:00:00 을 준다
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    char macText[18];
+    snprintf(macText, sizeof(macText), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    bleSetup("i2r-hub", macText);  // 블루투스로 Wi-Fi 정보를 기다린다 (USB 로 넣어도 된다)
   }
 }
 
@@ -973,4 +1047,7 @@ void loop() {
   timeUpdate();
   offlineCheck();
   serialUpdate();
+  bleLoop();  // 블루투스로 받은 Wi-Fi 정보 (Wi-Fi 정보가 없을 때만 켜져 있다)
+  bleLed();
+  checkFactoryReset();  // SW3
 }

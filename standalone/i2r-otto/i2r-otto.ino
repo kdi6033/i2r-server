@@ -73,7 +73,7 @@
 // ===== 보드 정보 =====
 const char *BOARD_TYPE = "i2r-otto";
 const char *GROUP = "standalone";
-const char *VERSION = "standalone-0.1.14";
+const char *VERSION = "standalone-0.1.15";
 const char *WIFI_NS = "i2riot";  // Wi-Fi 저장 자리 (I2R_IoT 의 I2R_Net 과 같음)
 const unsigned long WEB_SILENT_STOP_MS = 3000;  // 화면이 이 시간 동안 말이 없으면 동작을 멈춘다
 
@@ -434,31 +434,39 @@ void serialUpdate() {
 
 // ======================================================================
 // 공장 초기화 스위치 (SW3: GPIO41 또는 GPIO16, 누르면 LOW)
-//   짧게 누르면 Wi-Fi 설정과 API 키를 지우고, 3초 이상 누르면 내 음악(SPIFFS)까지 지운 뒤 다시 시작한다
-//   다시 시작하면 Wi-Fi 정보가 없으므로 블루투스 대기가 된다 (ble.ino). 로봇 맞추기 값은 지우지 않는다.
+//   짧게 누르면 Wi-Fi 설정만 지우고, 3초 이상 누르면 API 키와 내 음악, 내 동작(SPIFFS)까지 지운 뒤 다시 시작한다
+//   누르는 동안 상태 LED 가 켜져 있고, 3초가 지나면 빠르게 깜박인다 (길게 눌렀다는 표시). 손을 떼면 그때 지운다.
+//   다시 시작하면 Wi-Fi 정보가 없으므로 블루투스 대기가 된다 (ble.ino). 로봇 맞추기 값, 예약은 지우지 않는다.
 // ======================================================================
 const int RESET_PIN1 = 41, RESET_PIN2 = 16;
 bool resetPressed() { return digitalRead(RESET_PIN1) == LOW || digitalRead(RESET_PIN2) == LOW; }
 
 void checkFactoryReset() {
   if (!resetPressed()) return;
+  // 누르는 동안 LED 를 켜 두고, 3초가 지나면 빠르게(0.2초) 깜박여 "길게 눌렀음"을 알린다. 손을 떼면 그때 지운다
   unsigned long t0 = millis();
-  while (resetPressed()) delay(10);
+  statusLed(true);
+  while (resetPressed()) {
+    unsigned long now = millis() - t0;
+    if (now >= 3000) statusLed((now / 100) % 2 == 0);
+    delay(10);
+  }
   unsigned long held = millis() - t0;
-  if (held < 100) return;  // 잡음
+  if (held < 100) return;  // 잡음 (LED 는 다음 표시에서 제자리로 돌아온다)
+  statusLed(true);
+  Preferences p;
   if (held >= 3000) {
-    Serial.println("[초기화] 3초 이상: 내 음악까지 모두 지웁니다");
+    Serial.println("[초기화] 3초 이상: API 키와 내 음악, 내 동작(SPIFFS)까지 모두 지웁니다");
+    p.begin("cfg", false);
+    p.remove("gemini");
+    p.end();
     SPIFFS.format();
   }
-  Preferences p;
   p.begin(WIFI_NS, false);
   p.clear();
   p.putBool("ble", true);  // 다음 한 번의 부팅은 블루투스 모드 (Wi-Fi 정보를 기다린다)
   p.end();
-  p.begin("cfg", false);
-  p.remove("gemini");
-  p.end();
-  Serial.println("[초기화] Wi-Fi 설정과 API 키를 지웠습니다. 다시 시작합니다.");
+  Serial.println("[초기화] Wi-Fi 설정을 지웠습니다. 다시 시작합니다.");
   delay(1000);
   ESP.restart();
 }
