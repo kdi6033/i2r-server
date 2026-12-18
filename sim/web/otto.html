@@ -98,8 +98,8 @@
     <!-- 직접 움직이기 -->
     <div class="card hide" id="paneManual">
       <h2>모터 4개를 하나씩 움직이기</h2>
-      <div class="row"><label>엉덩이 1 (왼쪽 YL)</label><input type="range" id="sYl" min="55" max="180" value="90"><span class="val" id="vYl">90°</span></div>
-      <div class="row"><label>엉덩이 2 (오른쪽 YR)</label><input type="range" id="sYr" min="0" max="135" value="90"><span class="val" id="vYr">90°</span></div>
+      <div class="row"><label>엉덩이 1 (왼쪽 YL)</label><input type="range" id="sYl" min="45" max="180" value="90"><span class="val" id="vYl">90°</span></div>
+      <div class="row"><label>엉덩이 2 (오른쪽 YR)</label><input type="range" id="sYr" min="0" max="145" value="90"><span class="val" id="vYr">90°</span></div>
       <div class="row"><label>발 1 (왼쪽 RL)</label><input type="range" id="sFl" min="-400" max="400" value="0"><span class="val" id="vFl">0</span></div>
       <div class="row"><label>발 2 (오른쪽 RR)</label><input type="range" id="sFr" min="-400" max="400" value="0"><span class="val" id="vFr">0</span></div>
       <div class="row">
@@ -113,7 +113,7 @@
         <button class="btn" id="mPlay" disabled>▶ 재생</button>
         <span class="note" id="mRecInfo" style="margin:0"></span>
       </div>
-      <div class="note">엉덩이는 로봇이 막는 범위만 움직입니다 (왼쪽 55~180, 오른쪽 0~135).</div>
+      <div class="note">엉덩이는 로봇이 막는 범위만 움직입니다 (왼쪽 45~180, 오른쪽 0~145).</div>
       <h2 style="margin-top:14px">실제 로봇과 함께</h2>
       <label class="row" style="margin:4px 0"><input type="checkbox" id="mLive" disabled> 슬라이더를 움직이면 실제 로봇도 같이 움직이기</label>
       <div class="note">아래 [로봇 연결]에서 먼저 연결합니다. standalone 0.1.12 이상 펌웨어가 필요합니다. Wi-Fi 때문에 0.1~0.2초 늦게 따라옵니다. 0.5초 동안 말이 없으면 로봇이 발을 멈춥니다.</div>

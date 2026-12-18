@@ -8,7 +8,7 @@ Otto I2R 로봇을 **서버 없이** 같은 공유기의 휴대폰, PC에서 조
                                                     └─ AI 대화, 라디오, 말하기는 공유기의 인터넷을 씀
 ```
 
-| 버전 | `standalone-0.1.15` |
+| 버전 | `standalone-0.1.16` |
 |---|---|
 | 보드 | Otto I2R (ESP32-S3, 16MB flash, 8MB PSRAM) |
 | 주소 | `http://otto.local` 또는 시리얼 모니터, OLED에 나온 `http://192.168.x.x` |

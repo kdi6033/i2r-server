@@ -18,7 +18,7 @@ const KNOWN_FIELDS = new Set(["c", "a", "du", "sp", "m", "id"]);
 const POSE_FIELDS = new Set(["c", "a", "m", "id", "yl", "yr", "fl", "fr"]);
 const SPEED_ACTIONS = new Set(["wf", "wb", "rf", "rb"]); // 펌웨어에서 sp가 적용되는 동작 (runV가 있는 것)
 // 모터 한계: OttoI2R 1.1.0 이 막는 기구 범위 (writeYL, writeYR, ottoRollFeet). 펌웨어 clip.h 와 같다
-export const POSE_LIMITS = { yl: [55, 180], yr: [0, 135], fl: [-400, 400], fr: [-400, 400] };
+export const POSE_LIMITS = { yl: [45, 180], yr: [0, 145], fl: [-400, 400], fr: [-400, 400] };
 export const CLIP = { slots: 8, maxKeys: 200, maxMs: 60000, msgMax: 512 };
 const POSE_FEET_MS = 500;  // 이 시간 동안 새 pose 가 없으면 로봇이 발을 멈춘다
 const NOT_IN_FIRMWARE = new Set(["hip", "feet"]);

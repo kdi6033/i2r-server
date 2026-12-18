@@ -10,7 +10,7 @@ web/otto/interpreter.js 로 그린다.
           du: 없으면 2초, 0 이하면 stop까지 계속, 30초까지. sp: 없으면 100, 40~200으로 자름
           답 {"c":"ot","m":이로봇,"a":"wf","ok":1}. 같은 동작이 다시 오면 시간과 속도만 바꾸고 답하지 않는다
           pose: {"a":"pose","yl","yr","fl","fr"} 모터를 바로 정한다 (standalone 0.1.12 clip.h 와 같다).
-                yl 55~180, yr 0~135, fl/fr -400~400 으로 자름. 숫자가 아니면 bad_v. 답은 시작할 때 한 번.
+                yl 45~180, yr 0~145, fl/fr -400~400 으로 자름. 숫자가 아니면 bad_v. 답은 시작할 때 한 번.
                 0.5초 동안 새 pose 가 없으면 발 0, 2초면 pose 를 끝낸다
   om      내 동작: save(n 1~8, tx, p, e, k=[[ms,yl,yr,fl,fr],..]) play(n, rp) list del(n). 답 {"c":"om","a",..,"ok"}
           재생이 끝나면 {"c":"om","a":"end","n"}. 저장은 메모리에만 (시뮬레이터를 끄면 사라짐)
@@ -30,7 +30,7 @@ from board import IGNORE_SEC, MSG_MAX, PROTOCOL_VERSION
 SIM_VERSION = "sim-otto-0.1.0"
 ACTIONS = ("wf", "wb", "wl", "wr", "sf", "sb", "sl", "sr", "rf", "rb", "rl", "rr", "dn", "dl", "dr", "pt", "od")
 SPEED_ACTIONS = ("wf", "wb", "rf", "rb")
-POSE_LIM = {"yl": (55, 180), "yr": (0, 135), "fl": (-400, 400), "fr": (-400, 400)}  # OttoI2R 기구 한계
+POSE_LIM = {"yl": (45, 180), "yr": (0, 145), "fl": (-400, 400), "fr": (-400, 400)}  # OttoI2R 기구 한계
 POSE_FEET_SEC, POSE_END_SEC = 0.5, 2.0
 CLIP_SLOTS, CLIP_MAX_KEYS, CLIP_MAX_MS, CLIP_MAX_REPEAT = 8, 200, 60000, 100
 DU_DEFAULT, DU_MAX = 2, 30
