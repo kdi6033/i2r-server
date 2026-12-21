@@ -101,6 +101,7 @@
     <div class="tabs">
       <button id="tabManual">직접 움직이기</button>
       <button id="tabPreview" class="on">명령 미리보기</button>
+      <button id="tabRobot" class="hide" title="로봇 첫 화면(걷기, 댄스 버튼)으로 돌아갑니다">← 로봇 화면</button>
     </div>
 
     <!-- 직접 움직이기 -->
@@ -260,6 +261,8 @@ if (ON_ROBOT) {
   for (const el of document.querySelectorAll('input[name="rMode"]')) el.closest(".row").classList.add("hide");
   $("rRowSelf").classList.remove("hide");
   $("hdrBack").textContent = "← 로봇 화면";
+  $("tabRobot").classList.remove("hide");
+  $("tabRobot").onclick = () => { location.href = "/"; };
 }
 const table = await (await fetch("/otto/motions.json", { cache: "no-store" })).json();
 const D2R = Math.PI / 180;
