@@ -74,6 +74,7 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}td{padding:4px 2px;bo
     <button class="chip" data-p="sched">예약</button>
     <button class="chip" data-p="music">내 음악</button>
     <button class="chip" data-p="clip">내 동작</button>
+    <button class="chip" onclick="location.href='/sim'">시뮬레이터</button>
     <button class="chip" data-p="light">조명</button>
     <button class="chip" id="bLedDemo" onclick="toggleLedDemo()">LED 데모</button>
     <button class="chip" id="bDemo" onclick="startDemo()">OTTO 데모</button>
@@ -178,7 +179,7 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}td{padding:4px 2px;bo
   <table><tbody id="omRows"></tbody></table>
   <div class="row"><label>반복</label><input type="number" id="omRp" value="1" min="0" max="100" style="width:70px"><span class="sub">번 (0 = 정지할 때까지)</span>
     <button class="btn red" onclick="stopAll()">정지</button></div>
-  <p class="help">PC의 Otto 시뮬레이터(i2r-server/sim, http://localhost:8000/otto) [직접 움직이기]에서 녹화하고 [로봇에 저장]을 누르면 여기에 생깁니다. 8개까지 저장합니다.</p>
+  <p class="help">위 [시뮬레이터] 버튼(이 로봇 안의 Otto 시뮬레이터, /sim)의 [직접 움직이기]에서 만들고 [로봇에 저장]을 누르면 여기에 생깁니다. 8개까지 저장합니다.</p>
   <div class="msg" id="omMsg"></div>
 </div>
 

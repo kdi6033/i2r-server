@@ -8,7 +8,7 @@ Otto I2R 로봇을 **서버 없이** 같은 공유기의 휴대폰, PC에서 조
                                                     └─ AI 대화, 라디오, 말하기는 공유기의 인터넷을 씀
 ```
 
-| 버전 | `standalone-0.1.16` |
+| 버전 | `standalone-0.1.17` |
 |---|---|
 | 보드 | Otto I2R (ESP32-S3, 16MB flash, 8MB PSRAM) |
 | 주소 | `http://otto.local` 또는 시리얼 모니터, OLED에 나온 `http://192.168.x.x` |
@@ -28,7 +28,8 @@ Otto I2R 로봇을 **서버 없이** 같은 공유기의 휴대폰, PC에서 조
 | 책읽기 | 이솝우화 4편 또는 직접 넣은 글을 70자씩 나눠 끝까지 읽기 | ✅ |
 | 예약 | 정한 시각, 요일에 조명, 라디오, 내 음악을 켜고 끄기 (8개) | |
 | 내 음악 | mp3를 화면에서 보드에 저장(6곡), 재생, 삭제, 볼륨 | |
-| 내 동작 (0.1.12) | Otto 시뮬레이터(i2r-server/sim `/otto`)에서 녹화해 저장한 움직임을 재생, 반복, 삭제 (8개) | |
+| 시뮬레이터 (0.1.17) | 로봇 안의 Otto 시뮬레이터 `http://otto.local/sim`: 3D로 미리 보기, 슬라이더로 직접 움직이기, 한 자세씩 동작 만들기, 파일로 저장·열기, 로봇에 내 동작으로 저장. 몸 기울기(두 발이 바닥에 닿도록 기움)는 켜고 끌 수 있음. 3D 그림은 브라우저가 그림 | 3D 그림(three.js) |
+| 내 동작 (0.1.12) | 시뮬레이터에서 만들어 저장한 움직임을 재생, 반복, 삭제 (8개) | |
 | 조명, LED 데모 | LED 16개 색과 밝기, 무지개·점멸·흐름 데모 | |
 | OTTO 데모 | 걷기 → 미끄러짐 → 굴리기 → 댄스 반복 | |
 | 로봇 맞추기 | 조립 자세, 다리 수직, 굴리기 속도, 걷기 기울기, 댄스 각도를 맞추고 보드에 저장 | |
@@ -68,6 +69,7 @@ Wi-Fi 정보가 없거나 연결이 안 되면 OLED 왼쪽에 **설정 방법 �
 | `page.h` | 웹 화면 (HTML, JavaScript 한 파일) |
 | `motion.h` | Otto 동작과 보정 (OttoI2R 라이브러리) |
 | `clip.h` | 모터 직접(`ot` `pose`)과 내 동작(`om`). Otto 시뮬레이터가 씀 (protocol.md 10.3) |
+| `sim_page.h` | 시뮬레이터 화면 (`/sim`, gzip). 직접 고치지 않고 `sim/web/otto.html`을 고친 뒤 `python sim/build_otto_page.py`로 다시 만듦 |
 | `chat.ino` `radio.ino` `speak.ino` `music.ino` `light.ino` `eyes.ino` `clock.ino` `schedule.ino` `patrol.ino` | AI 대화, 라디오, 말하기, 내 음악, 조명, OLED 눈, 시계, 예약, 순찰 |
 | `partitions.csv` | 16MB: 앱 4MB + 내 음악 저장(SPIFFS) |
 
@@ -82,6 +84,7 @@ Wi-Fi 정보가 없거나 연결이 안 되면 OLED 왼쪽에 **설정 방법 �
 | `POST /cmd` | 명령 JSON 한 줄 (본문 `text/plain`). 답 `{"ok":1}` 또는 `{"ok":0,"err":".."}` |
 | `GET /ev?s=번호` | 번호부터의 새 알림(보드의 답, 라디오 제목, 대화 기록, 말하기 끝 등)과 지금 상태 `{"s","a","tm","ts","ck","ev":[..]}` (`ck` 1 = 큰 시계를 보여 주는 중) |
 | `POST /upload?sz=바이트&tx=제목` | 내 음악 mp3 저장 (multipart 파일 하나) |
+| `GET /sim` | Otto 시뮬레이터 화면 (0.1.17). 함께 `/otto/interpreter.js`, `/otto/motions.json`. gzip, 화면 내용이 같으면 304 |
 
 명령 예: `{"c":"ot","a":"wf","du":0,"sp":100}` 걷기 전진 계속, `{"c":"ot","a":"stop"}` 정지, `{"c":"ol","ef":"sd","co":"00ff00","br":120}` 조명 녹색.
 동작 코드: 걷기 `wf wb wl wr`, 굴리기 `rf rb rl rr`, 미끄러짐 `sf sb sl sr`, 댄스 `dn`, 순찰 `pt`, OTTO 데모 `od`.

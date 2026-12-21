@@ -25,6 +25,7 @@
 //   i2r-otto.ino  이 파일: Wi-Fi, 웹서버, 명령 나누기, setup/loop
 //   page.h        웹 화면 (HTML, JavaScript 한 파일)
 //   motion.h      Otto 동작과 보정 (OttoI2R 라이브러리)
+//   sim_page.h    Otto 시뮬레이터 화면 (/sim, gzip). 3D 는 브라우저가 그리고 보드는 파일만 준다
 //   clip.h        모터 하나씩 움직이기(ot pose)와 내 동작(om: 녹화한 움직임 저장, 재생). Otto 시뮬레이터가 씀
 //   chat.ino      AI 대화 (보드 마이크 → Gemini → 스피커)     radio.ino   인터넷 라디오
 //   speak.ino     말하기 (책읽기도 이것을 씀)                    music.ino   내 음악 (SPIFFS 의 mp3)
@@ -60,6 +61,7 @@
 #include <I2R_IoT.h>  // I2R_Time(시간)
 #include <OttoI2R.h>  // Otto 동작 (walkFront, rollingFront, slideFront ...)
 #include "page.h"
+#include "sim_page.h"  // Otto 시뮬레이터 화면 (/sim). i2r-server/sim/build_otto_page.py 로 만든다
 
 // ===== 개발용 Wi-Fi (선택): secrets.example.h 를 secrets.h 로 복사해 내 값을 넣는다 =====
 #if !defined(I2R_RELEASE) && __has_include("secrets.h")
@@ -73,7 +75,7 @@
 // ===== 보드 정보 =====
 const char *BOARD_TYPE = "i2r-otto";
 const char *GROUP = "standalone";
-const char *VERSION = "standalone-0.1.16";
+const char *VERSION = "standalone-0.1.17";
 const char *WIFI_NS = "i2riot";  // Wi-Fi 저장 자리 (I2R_IoT 의 I2R_Net 과 같음)
 const unsigned long WEB_SILENT_STOP_MS = 3000;  // 화면이 이 시간 동안 말이 없으면 동작을 멈춘다
 
@@ -243,7 +245,23 @@ void sendEvents() {
   server.send(200, "application/json; charset=utf-8", out);
 }
 
+// 시뮬레이터 화면 파일 하나를 gzip 그대로 준다. 화면 내용이 같으면 브라우저가 가진 것을 쓰게 한다 (304).
+// 꼬리표 SIM_ETAG 는 build_otto_page.py 가 화면 내용으로 만든다 (펌웨어 버전과 상관없이 화면이 바뀌면 바뀜)
+static void sendSimFile(const uint8_t *data, size_t len, const char *type) {
+  server.sendHeader("Cache-Control", "no-cache");
+  server.sendHeader("ETag", SIM_ETAG);
+  if (server.header("If-None-Match") == SIM_ETAG) { server.send(304); return; }
+  server.sendHeader("Content-Encoding", "gzip");
+  server.send_P(200, type, (const char *)data, len);
+}
+
 void setupWeb() {
+  // Otto 시뮬레이터: 3D 미리보기, 한 자세씩 만들기, 내 동작 저장 (화면은 i2r-server/sim/web/otto.html 과 같은 것)
+  server.on(SIM_HTML_URL, HTTP_GET, [] { lastWebAt = millis(); sendSimFile(SIM_HTML, SIM_HTML_LEN, SIM_HTML_TYPE); });
+  server.on(SIM_INTERP_URL, HTTP_GET, [] { sendSimFile(SIM_INTERP, SIM_INTERP_LEN, SIM_INTERP_TYPE); });
+  server.on(SIM_MOTIONS_URL, HTTP_GET, [] { sendSimFile(SIM_MOTIONS, SIM_MOTIONS_LEN, SIM_MOTIONS_TYPE); });
+  const char *keepHeaders[] = {"If-None-Match"};
+  server.collectHeaders(keepHeaders, 1);
   server.on("/", HTTP_GET, [] {
     server.sendHeader("Cache-Control", "no-store");
     server.send_P(200, "text/html; charset=utf-8", PAGE_HTML);

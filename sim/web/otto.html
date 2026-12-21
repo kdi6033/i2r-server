@@ -62,21 +62,29 @@
   input[type=text] { padding:6px; border:1px solid var(--bd); border-radius:6px; }
   select { padding:6px; border:1px solid var(--bd); border-radius:6px; }
   .hide { display:none !important; }
+  table.ktab { width:100%; border-collapse:collapse; font-size:.84rem; margin:6px 0; }
+  table.ktab th { font-weight:600; color:var(--mut); text-align:center; padding:3px 2px; border-bottom:1px solid var(--bd); }
+  table.ktab td { text-align:center; padding:2px; border-bottom:1px solid #eef2f7; }
+  table.ktab td input { width:56px; padding:3px; border:1px solid var(--bd); border-radius:5px; text-align:right; }
+  table.ktab td button { padding:2px 6px; border:1px solid var(--bd); background:#f8fafc; border-radius:5px; cursor:pointer; font-size:.8rem; }
+  table.ktab tr.now td { background:#fef3c7; }
+  table.ktab td.empty { color:var(--mut); padding:10px; }
 </style>
 </head>
 <body>
 <header>
   <h1>Otto 시뮬레이터</h1>
   <span class="sub">명령을 먼저 화면으로 보고, 확인한 뒤 로봇에 보냅니다</span>
-  <a href="/">← PLC 시뮬레이터</a>
+  <a href="/" id="hdrBack">← PLC 시뮬레이터</a>
 </header>
 <main>
   <section class="left">
     <div class="card">
       <canvas id="view"></canvas>
       <div class="viewbar">
-        <span id="viewInfo">마우스로 돌려 보기, 휠로 확대</span>
+        <span id="viewInfo">마우스로 돌려 보기, 휠로 확대. [처음 자리로]: 로봇을 바닥 가운데로, 보는 각도도 처음대로 (다리 자세는 그대로)</span>
         <span style="flex:1"></span>
+        <label style="width:auto;white-space:nowrap;margin-right:8px" title="두 발이 모두 바닥에 닿도록 몸을 옆으로 기울여 그립니다. 끄면 몸을 늘 똑바로 그립니다. 그림만 바뀌고 로봇에 보내는 명령은 같습니다."><input type="checkbox" id="tiltOn"> 몸 기울기 보기 (실물처럼)</label>
         <button class="btn" id="btnHome">처음 자리로</button>
       </div>
     </div>
@@ -114,10 +122,36 @@
         <span class="note" id="mRecInfo" style="margin:0"></span>
       </div>
       <div class="note">엉덩이는 로봇이 막는 범위만 움직입니다 (왼쪽 45~180, 오른쪽 0~145).</div>
+      <h2 style="margin-top:14px">한 자세씩 만들기</h2>
+      <div class="note" style="margin:0 0 4px">① 슬라이더로 엉덩이 자세를 만들고 [＋ 이 자세 기억] → ② 표에서 발 속도와 시간을 고침 → ③ [▶ 시뮬레이터에서 재생]으로 왼쪽 그림에서 확인 → ④ 아래 [내 동작]에서 [▶ 로봇에서 재생]</div>
+      <div class="row">
+        <button class="btn pri" id="kAdd">＋ 이 자세 기억</button>
+        <label style="width:auto">다음 자세까지</label><input class="num" type="number" id="kDur" value="0.5" step="0.1" min="0.1" max="10"> 초
+      </div>
+      <table class="ktab" id="kTab"></table>
+      <div class="row">
+        <label style="width:auto">반복</label><input class="num" type="number" id="kRp" value="1" min="0" max="100"> 번 (0 = 멈춤까지)
+        <button class="btn pri" id="kPlay" disabled>▶ 시뮬레이터에서 재생</button>
+        <button class="btn" id="kStop">■ 멈춤</button>
+      </div>
+      <ul class="msgs" id="kMsgs"></ul>
+      <div class="row">
+        <button class="btn" id="kFileSave" disabled>파일로 저장</button>
+        <button class="btn" id="kFileOpen">파일 열기</button>
+        <input type="file" id="kFile" accept=".json,application/json" class="hide">
+        <button class="btn" id="kClear" disabled>모두 지우기</button>
+      </div>
+      <div class="note" id="kFileInfo" style="margin:0"></div>
+      <div class="note">엉덩이는 한 자세에서 다음 자세까지 그 시간 동안 부드럽게 옮겨 갑니다. 발은 각도가 아니라 <b>속도</b>입니다 (360° 도는 서보): 그 자세 동안 그 속도로 돌고, 마지막 자세가 끝나면 멈춥니다. 만든 목록은 이 브라우저에 저절로 남습니다.</div>
       <h2 style="margin-top:14px">실제 로봇과 함께</h2>
       <label class="row" style="margin:4px 0"><input type="checkbox" id="mLive" disabled> 슬라이더를 움직이면 실제 로봇도 같이 움직이기</label>
-      <div class="note">아래 [로봇 연결]에서 먼저 연결합니다. standalone 0.1.12 이상 펌웨어가 필요합니다. Wi-Fi 때문에 0.1~0.2초 늦게 따라옵니다. 0.5초 동안 말이 없으면 로봇이 발을 멈춥니다.</div>
-      <h2 style="margin-top:14px">내 동작 (녹화를 로봇에 저장)</h2>
+      <div class="note">아래 [로봇 연결]에서 먼저 연결합니다 (MQTT 로봇, 또는 standalone 0.1.12 이상). Wi-Fi 때문에 0.1~0.3초 늦게 따라옵니다. 0.5초 동안 말이 없으면 로봇이 발을 멈춥니다.</div>
+      <h2 style="margin-top:14px">내 동작 (만든 동작을 로봇에 저장)</h2>
+      <div class="row" style="margin-top:0">
+        <label style="width:auto">저장할 동작</label>
+        <select id="mSrc"><option value="kf">한 자세씩 만든 동작</option><option value="rec">녹화</option></select>
+        <span class="note" id="mWhich" style="margin:0"></span>
+      </div>
       <div class="row">
         <label style="width:auto">칸</label>
         <select id="mSlot"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
@@ -158,7 +192,7 @@
         <span class="note" id="pTime" style="margin:0"></span>
       </div>
       <h2 style="margin-top:12px">4. 로봇에 보내기</h2>
-      <div class="row">
+      <div class="row" id="vRow">
         <label style="width:auto">가상 Otto</label>
         <select id="vSel"><option value="">없음</option></select>
         <button class="btn" id="vSend" disabled>가상 Otto에 보내기</button>
@@ -173,14 +207,40 @@
     <!-- 실제 로봇 연결 (두 탭이 같이 씀) -->
     <div class="card">
       <h2>로봇 연결</h2>
-      <div class="row">
+      <div class="row" style="margin-top:0">
+        <label style="width:auto"><input type="radio" name="rMode" value="mqtt" checked> MQTT 로봇 (시뮬레이터용 프로그램)</label>
+        <label style="width:auto"><input type="radio" name="rMode" value="web"> standalone (otto.local)</label>
+      </div>
+      <div class="row hide" id="rRowSelf" style="margin-top:0"><span class="note" style="margin:0">이 화면은 로봇 안에서 열렸습니다. 이 로봇과 바로 연결합니다.</span></div>
+      <div class="row" id="rRowMqtt">
+        <label style="width:auto">실제 로봇</label>
+        <select id="rMac"><option value="">찾는 중...</option></select>
+      </div>
+      <div class="row hide" id="rRowWeb">
         <label style="width:auto">실제 로봇</label>
         <input type="text" id="rHost" value="otto.local" size="16">
+      </div>
+      <div class="row">
         <button class="btn" id="rConn">연결</button>
         <button class="btn red" id="rStop" disabled>멈춤</button>
       </div>
-      <div class="note">standalone 펌웨어(같은 공유기, http://otto.local 또는 IP 주소)일 때 됩니다. 연결해 두면 이 화면이 0.7초마다 로봇에 말을 걸어 둡니다. 화면을 닫으면 로봇이 3초 안에 스스로 멈춥니다.</div>
+      <div class="note" id="rNote"></div>
       <div class="status" id="rStatus"></div>
+
+      <div id="fwBox">
+      <h2 style="margin-top:14px">🔌 USB로 로봇에 프로그램 쓰기</h2>
+      <div class="note" style="margin:0 0 6px">로봇에 <b>시뮬레이터용 프로그램</b>을 쓰고, Wi-Fi와 이 시뮬레이터의 서버·그룹을 넣습니다. 그러면 로봇이 위 [MQTT 로봇] 목록에 나타납니다. Chrome이나 Edge에서 됩니다.</div>
+      <div class="row"><label style="width:auto">Wi-Fi 이름</label><input type="text" id="fwSsid" size="14" autocomplete="off"><label style="width:auto">비밀번호</label><input type="password" id="fwPw" size="12" autocomplete="new-password"></div>
+      <div class="note" id="fwSrv" style="margin:0"></div>
+      <div class="row">
+        <button class="btn pri" id="fwGo">프로그램 쓰기 + 설정</button>
+        <button class="btn" id="fwSi">설정만 보내기</button>
+      </div>
+      <div style="height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden"><div id="fwBar" style="height:100%;width:0;background:var(--pri)"></div></div>
+      <div class="status" id="fwMsg"></div>
+      <details style="margin-top:6px"><summary class="note" style="cursor:pointer">로봇이 보낸 글 보기 (USB)</summary><pre class="code" id="fwLog" style="max-height:160px"></pre></details>
+      <div class="note">Wi-Fi 비밀번호는 USB로 로봇에만 가고, 시뮬레이터나 인터넷으로 보내지 않습니다. 로봇의 보정값과 내 동작은 지워지지 않습니다. 다시 standalone을 쓰려면 i2r.link 펌웨어 화면에서 standalone을 설치합니다.</div>
+      </div>
     </div>
   </section>
 </main>
@@ -192,6 +252,15 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { check, plan, sampleAt, clipSample, clipSimplify, clipMessages, POSE_LIMITS, CLIP } from "/otto/interpreter.js";
 
 const $ = (id) => document.getElementById(id);
+// 로봇 안에서 열렸나: standalone 로봇이 이 화면을 http://otto.local/sim 으로 준다 (PC 시뮬레이터는 /otto).
+// 그때는 PC 시뮬레이터(sim.py) 없이 로봇의 /cmd, /ev 를 바로 부르고, 가상 Otto, MQTT, USB 쓰기는 숨긴다.
+const ON_ROBOT = /^\/sim\/?$/.test(location.pathname);
+if (ON_ROBOT) {
+  for (const id of ["vRow", "vStatus", "rRowMqtt", "fwBox"]) $(id).classList.add("hide");
+  for (const el of document.querySelectorAll('input[name="rMode"]')) el.closest(".row").classList.add("hide");
+  $("rRowSelf").classList.remove("hide");
+  $("hdrBack").textContent = "← 로봇 화면";
+}
 const table = await (await fetch("/otto/motions.json", { cache: "no-store" })).json();
 const D2R = Math.PI / 180;
 
@@ -309,6 +378,52 @@ function footLowest(angleDeg, side) {
   return cy - FOOT_R * Math.abs(Math.sin(th)) - (FOOT_H / 2) * Math.abs(Math.cos(th));
 }
 
+// 몸 기울기: 실물은 두 발이 모두 바닥에 닿을 때까지 몸이 옆으로(앞뒤 축으로) 기운다.
+// 몸을 phi 만큼 기울였을 때 발 원판의 가장 낮은 점 (몸 원점 기준). phi = 0 이면 footLowest 와 같다
+function footLowTilt(angleDeg, side, phi) {
+  const th = (angleDeg - 90) * D2R;
+  const px = side * PIV_X + side * FOOT_OUT * Math.cos(th) + LEG_DROP * Math.sin(th);   // 원판 가운데 (몸 기준)
+  const py = side * FOOT_OUT * Math.sin(th) - LEG_DROP * Math.cos(th);
+  const a = th + phi;                                                                     // 원판이 기운 각도
+  return px * Math.sin(phi) + py * Math.cos(phi) - FOOT_R * Math.abs(Math.sin(a)) - (FOOT_H / 2) * Math.abs(Math.cos(a));
+}
+function footMidX(yl, yr, phi) {   // 두 원판 가운데의 좌우 위치 평균 (기울일 때 발이 옆으로 미끄러져 보이지 않게)
+  let x = 0;
+  for (const [deg, side] of [[yl, +1], [yr, -1]]) {
+    const th = (deg - 90) * D2R;
+    const px = side * PIV_X + side * FOOT_OUT * Math.cos(th) + LEG_DROP * Math.sin(th);
+    const py = side * FOOT_OUT * Math.sin(th) - LEG_DROP * Math.cos(th);
+    x += (px * Math.cos(phi) - py * Math.sin(phi)) / 2;
+  }
+  return x;
+}
+// 두 발의 가장 낮은 점이 같아지는 기울기 가운데 0에 가장 가까운 것 (라디안). 못 찾으면 0 (똑바로)
+function bodyTilt(yl, yr) {
+  const f = (phi) => footLowTilt(yl, +1, phi) - footLowTilt(yr, -1, phi);
+  const f0 = f(0);
+  if (Math.abs(f0) < 1e-4) return 0;
+  const STEP = D2R, MAX = 60;
+  for (const dir of [+1, -1]) {
+    let lo = 0, flo = f0;
+    for (let k = 1; k <= MAX; k++) {
+      const hi = dir * k * STEP, fhi = f(hi);
+      if (Math.sign(fhi) !== Math.sign(flo)) {
+        let a = lo, fa = flo, b = hi;
+        for (let i = 0; i < 30; i++) { const m = (a + b) / 2, fm = f(m); if (Math.sign(fm) === Math.sign(fa)) { a = m; fa = fm; } else b = m; }
+        return (a + b) / 2;
+      }
+      lo = hi; flo = fhi;
+    }
+  }
+  return 0;
+}
+const TILT_STORE = "i2r-otto-tilt";
+let tiltOn = true;
+try { tiltOn = localStorage.getItem(TILT_STORE) !== "0"; } catch (e) { /* */ }
+$("tiltOn").checked = tiltOn;
+$("tiltOn").onchange = () => { tiltOn = $("tiltOn").checked; try { localStorage.setItem(TILT_STORE, tiltOn ? "1" : "0"); } catch (e) { /* */ } };
+let tiltShown = 0;
+
 // ======================= 로봇 상태 =======================
 const SERVO_DEG_PER_S = 600;   // SG90 약 0.1초 / 60도
 const ROLL_CM_PER_US = 12 / 450 / 1;   // 굴리기: 450us 에서 약 12cm/초 (대략, 나중에 실물로 맞춤)
@@ -319,6 +434,10 @@ let trailN = 0;
 
 function resetPlace() {
   pose.x = 0; pose.z = 0; pose.yaw = 0; trailN = 0;
+  rewindPlace = null;   // 가운데로 옮겼으니 [처음으로]가 예전 자리로 돌아가지 않게
+  camera.position.set(-30, 26, 38);   // 보는 각도와 확대도 처음 모습으로 (처음 만들 때와 같은 값)
+  controls.target.set(0, 6, 0);
+  controls.update();
   trailGeo.setDrawRange(0, 0);
 }
 $("btnHome").onclick = resetPlace;
@@ -335,10 +454,14 @@ function stepRobot(dt, move) {
   legR.spin -= target.fr * 0.012 * dt;
   legL.foot.rotation.y = legL.spin;
   legR.foot.rotation.y = legR.spin;
-  // 몸 높이
-  body.position.y = -Math.min(footLowest(legL.shown, +1), footLowest(legR.shown, -1));
   // 이동: 굴리기 자세(두 다리가 많이 벌어짐)는 발 속도로, 그 밖에는 동작 표의 대략 값으로
   const rolling = Math.abs(legL.shown - 90) > 60 && Math.abs(legR.shown - 90) > 60;
+  // 몸 기울기와 높이. 굴리기 자세(원판이 바퀴처럼 섬)는 기울이지 않는다
+  const want = tiltOn && !rolling ? bodyTilt(legL.shown, legR.shown) : 0;
+  tiltShown += (want - tiltShown) * Math.min(1, dt * 12);   // 갑자기 튀지 않게 부드럽게
+  body.rotation.z = tiltShown;
+  body.position.x = footMidX(legL.shown, legR.shown, 0) - footMidX(legL.shown, legR.shown, tiltShown);
+  body.position.y = -Math.min(footLowTilt(legL.shown, +1, tiltShown), footLowTilt(legR.shown, -1, tiltShown));
   let v = 0, w = 0;
   if (rolling) {
     const vl = target.fl * ROLL_CM_PER_US, vr = target.fr * ROLL_CM_PER_US;
@@ -458,8 +581,7 @@ $("mRec").onclick = () => {
     const done = rec; rec = null;
     $("mRec").textContent = "● 녹화";
     $("mPlay").disabled = done.keys.length < 2;
-    window.lastRec = done;
-    realButtons();
+    setSaveSource(done.keys, "녹화");
     $("mRecInfo").textContent = `녹화 ${(done.keys[done.keys.length - 1].t / 1000).toFixed(1)}초`;
     $("mCode").textContent = recCode(done.keys);
   } else {
@@ -468,7 +590,7 @@ $("mRec").onclick = () => {
     $("mPlay").disabled = true;
   }
 };
-$("mPlay").onclick = () => { if (window.lastRec) recPlay = { t0: performance.now(), keys: window.lastRec.keys }; };
+$("mPlay").onclick = () => { if (saveSources.rec) recPlay = { t0: performance.now(), keys: saveSources.rec.keys }; };
 function recCode(keys) {
   const lines = ["// 녹화한 움직임 (OttoI2R 라이브러리). 내 스케치의 loop 안에 넣으면 실제 로봇이 같은 순서로 움직입니다", "void myMove() {"];
   for (let i = 0; i < keys.length; i++) {
@@ -482,9 +604,230 @@ function recCode(keys) {
 }
 $("mCode").textContent = manualCode(readSliders());
 
+// 로봇에 저장할 동작 (녹화 또는 한 자세씩 만든 동작 중 마지막으로 만든 것)
+// 로봇에 저장할 수 있는 동작 두 가지: kf 한 자세씩 만든 동작, rec 녹화. [내 동작]의 고르기 칸으로 정한다 (방금 만든 쪽이 저절로 골라짐)
+const saveSources = { kf: null, rec: null };
+function setSaveSource(keys, src) {
+  const key = src === "녹화" ? "rec" : "kf";
+  const was = saveSources[key];
+  saveSources[key] = keys && keys.length >= 2 ? { keys, src } : null;
+  if (saveSources[key] && !was) $("mSrc").value = key;   // 새로 생기면 그쪽을 고른다
+  if (key === "rec" && saveSources.rec) $("mSrc").value = "rec";   // 녹화를 끝내면 녹화를 고른다
+  pickSaveSource();
+}
+function pickSaveSource() {
+  for (const o of $("mSrc").options) o.disabled = !saveSources[o.value];
+  if (!saveSources[$("mSrc").value]) { const other = $("mSrc").value === "kf" ? "rec" : "kf"; if (saveSources[other]) $("mSrc").value = other; }
+  window.lastRec = saveSources[$("mSrc").value] || null;
+  const r = window.lastRec;
+  $("mWhich").textContent = r
+    ? `${(r.keys[r.keys.length - 1].t / 1000).toFixed(1)}초, 키프레임 ${r.keys.length}개`
+    : "아직 없음 (위에서 한 자세씩 만들거나 녹화하세요)";
+  realButtons();
+}
+$("mSrc").addEventListener("change", pickSaveSource);
+
+// ======================= 한 자세씩 만들기 (키프레임) =======================
+// 한 줄 = 자세 하나 { yl, yr, fl, fr, d }. d 는 다음 자세까지 걸리는 시간(초).
+// 키프레임으로 바꾸면 로봇의 내 동작(om, clip.h)과 같은 모양 [{t, yl, yr, fl, fr}]: 엉덩이는 다음 키프레임까지 직선으로,
+// 발은 다음 키프레임까지 그 속도. 마지막 줄 뒤에 "같은 엉덩이, 발 0" 키프레임을 하나 더 붙여 마지막 자세가 d 초 동안 머물게 한다.
+const KF_STORE = "i2r-otto-keyframes";
+const KF_FORMAT = "i2r-otto-keyframes";
+const SERVO_LIMIT_DPS = 600;   // 실제 SG90 이 따라갈 수 있는 빠르기 (위의 SERVO_DEG_PER_S 와 같음)
+let kRows = [];
+let kPlayingIdx = -1;
+
+const clampK = (k, v) => { const [lo, hi] = POSE_LIMITS[k]; return Math.max(lo, Math.min(hi, Math.round(+v || 0))); };
+const clampD = (v) => Math.max(0.1, Math.min(10, Math.round((+v || 0.5) * 100) / 100));
+
+function kKeys() {
+  const ks = [];
+  let t = 0;
+  for (const r of kRows) {
+    ks.push({ t, yl: r.yl, yr: r.yr, fl: r.fl, fr: r.fr });
+    t += Math.round(r.d * 1000);
+  }
+  if (kRows.length) { const L = kRows[kRows.length - 1]; ks.push({ t, yl: L.yl, yr: L.yr, fl: 0, fr: 0 }); }
+  return ks;
+}
+
+function kSaveLocal() { try { localStorage.setItem(KF_STORE, JSON.stringify({ rows: kRows })); } catch (e) { /* 저장 공간이 없으면 넘어감 */ } }
+function kLoadLocal() {
+  try { const j = JSON.parse(localStorage.getItem(KF_STORE) || "null"); if (j && Array.isArray(j.rows)) kRows = kNormRows(j.rows); } catch (e) { kRows = []; }
+}
+function kNormRows(rows) {
+  return rows.slice(0, CLIP.maxKeys - 1).map((r) => ({ yl: clampK("yl", r.yl), yr: clampK("yr", r.yr), fl: clampK("fl", r.fl), fr: clampK("fr", r.fr), d: clampD(r.d) }));
+}
+
+// 검사: 너무 길거나, 서보가 못 따라갈 만큼 빠른 곳
+function kCheck() {
+  const ul = $("kMsgs");
+  ul.innerHTML = "";
+  const add = (cls, text) => { const li = document.createElement("li"); li.className = cls; li.textContent = text; ul.appendChild(li); };
+  if (kRows.length < 2) { if (kRows.length === 1) add("i", "자세를 하나 더 기억하면 이어서 재생할 수 있습니다."); return; }
+  const ks = kKeys();
+  const total = ks[ks.length - 1].t;
+  if (total > CLIP.maxMs) add("w", `전체 ${(total / 1000).toFixed(1)}초: 로봇에는 앞의 ${CLIP.maxMs / 1000}초만 저장됩니다.`);
+  for (let i = 0; i + 1 < kRows.length; i++) {
+    const a = kRows[i], b = kRows[i + 1];
+    const deg = Math.max(Math.abs(b.yl - a.yl), Math.abs(b.yr - a.yr));
+    const need = deg / SERVO_LIMIT_DPS;
+    if (need > a.d) add("w", `${i + 1}번 → ${i + 2}번: 엉덩이가 ${deg}°를 ${a.d}초에 가야 합니다. 실제 서보는 약 ${need.toFixed(2)}초가 걸려서 화면과 달라질 수 있습니다.`);
+  }
+  add("o", `자세 ${kRows.length}개, 전체 ${(total / 1000).toFixed(1)}초`);
+}
+
+function kRender() {
+  const tab = $("kTab");
+  if (!kRows.length) {
+    tab.innerHTML = `<tr><td class="empty">아직 기억한 자세가 없습니다. 슬라이더로 자세를 만들고 [＋ 이 자세 기억]을 누르세요.</td></tr>`;
+  } else {
+    let h = `<tr><th>#</th><th>YL각도</th><th>YR각도</th><th>RL속도</th><th>RR속도</th><th>다음까지(초)</th><th></th></tr>`;
+    kRows.forEach((r, i) => {
+      h += `<tr data-i="${i}"${i === kPlayingIdx ? ' class="now"' : ""}><td>${i + 1}</td>` +
+        ["yl", "yr", "fl", "fr"].map((k) => `<td><input type="number" data-k="${k}" value="${r[k]}" min="${POSE_LIMITS[k][0]}" max="${POSE_LIMITS[k][1]}" step="${k[0] === "y" ? 1 : 10}"></td>`).join("") +
+        `<td><input type="number" data-k="d" value="${r.d}" min="0.1" max="10" step="0.1"></td>` +
+        `<td style="white-space:nowrap"><button data-a="see" title="이 자세를 화면(과 실제 로봇)에 보이기">보기</button> ` +
+        `<button data-a="take" title="지금 슬라이더의 엉덩이 값으로 바꾸기">지금 자세로</button> ` +
+        `<button data-a="up" title="위로">↑</button><button data-a="down" title="아래로">↓</button> <button data-a="del" title="지우기">✕</button></td></tr>`;
+    });
+    tab.innerHTML = h;
+  }
+  $("kPlay").disabled = kRows.length < 2;
+  $("kFileSave").disabled = !kRows.length;
+  $("kClear").disabled = !kRows.length;
+  kCheck();
+}
+
+// 목록이 바뀔 때마다: 브라우저에 남기고, 로봇 저장 대상과 코드 보기를 맞춘다
+function kChanged() {
+  kSaveLocal();
+  kRender();
+  if (kRows.length >= 2) {
+    const ks = kKeys();
+    setSaveSource(ks, "한 자세씩 만든 동작");
+    if (!recPlay) $("mCode").textContent = recCode(ks);
+  } else if (saveSources.kf) setSaveSource(null, "한 자세씩 만든 동작");
+}
+
+$("kAdd").onclick = () => {
+  if (kRows.length >= CLIP.maxKeys - 1) { alert(`자세는 ${CLIP.maxKeys - 1}개까지 기억합니다.`); return; }
+  const v = readSliders();
+  kRows.push({ yl: v.yl, yr: v.yr, fl: 0, fr: 0, d: clampD($("kDur").value) });   // 발 슬라이더는 손을 놓으면 0이라, 발 속도는 표에서 넣는다
+  kChanged();
+};
+$("kTab").addEventListener("change", (ev) => {
+  const inp = ev.target.closest("input"), tr = ev.target.closest("tr");
+  if (!inp || !tr) return;
+  const i = +tr.dataset.i, k = inp.dataset.k;
+  kRows[i][k] = k === "d" ? clampD(inp.value) : clampK(k, inp.value);
+  kChanged();
+});
+$("kTab").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button"), tr = ev.target.closest("tr");
+  if (!b || !tr) return;
+  const i = +tr.dataset.i, a = b.dataset.a;
+  if (a === "see") { recPlay = null; setSliders({ yl: kRows[i].yl, yr: kRows[i].yr, fl: 0, fr: 0 }); kPlayingIdx = i; kRender(); return; }   // 발은 돌리지 않고 자세만
+  if (a === "take") { const v = readSliders(); kRows[i].yl = v.yl; kRows[i].yr = v.yr; }
+  if (a === "up" && i > 0) [kRows[i - 1], kRows[i]] = [kRows[i], kRows[i - 1]];
+  if (a === "down" && i + 1 < kRows.length) [kRows[i + 1], kRows[i]] = [kRows[i], kRows[i + 1]];
+  if (a === "del") kRows.splice(i, 1);
+  kPlayingIdx = -1;
+  kChanged();
+});
+$("kPlay").onclick = () => {
+  if (kRows.length < 2) return;
+  const rp = Math.max(0, Math.min(100, Math.round(+$("kRp").value || 0)));
+  recPlay = { t0: performance.now(), keys: kKeys(), loop: rp, kf: true };
+};
+$("kStop").onclick = () => {
+  recPlay = null; kPlayingIdx = -1; setSliders({ fl: 0, fr: 0 }); kRender();
+  if (realOn && !$("mLive").checked) realSend({ c: "ot", a: "stop" });   // 로봇에서 재생 중인 내 동작도 멈춘다
+};
+$("kClear").onclick = () => {
+  if (!confirm("기억한 자세를 모두 지울까요? (먼저 [파일로 저장]해 두면 다시 열 수 있습니다)")) return;
+  kRows = []; kPlayingIdx = -1; recPlay = null;
+  kChanged();
+};
+// 파일: 로봇의 내 동작과 같은 키프레임 [ms, yl, yr, fl, fr] 도 같이 넣어 둔다 (다른 도구, Hugging Face 로 옮길 때)
+// 폴더를 고르는 저장·열기 창은 Chrome, Edge 의 안전한 주소(localhost, https)에서만 된다.
+// 로봇 안 화면(http://otto.local)에서는 브라우저가 막아서, 저장은 다운로드 폴더로 한다.
+const FS_PICK = window.isSecureContext && "showSaveFilePicker" in window && "showOpenFilePicker" in window;
+const FS_OPTS = { id: "otto-motions", types: [{ description: "Otto 동작 (.otto.json)", accept: { "application/json": [".json"] } }] };
+function kFileInfo(text, bad) { $("kFileInfo").textContent = text; $("kFileInfo").style.color = bad ? "var(--err)" : ""; }
+kFileInfo(FS_PICK ? "저장할 때 폴더를 고릅니다. 열 때도 그 폴더에서 시작합니다."
+  : "파일은 다운로드 폴더에 저장됩니다. 저장할 폴더를 직접 고르려면 Chrome 설정 > 다운로드 > [다운로드 전에 각 파일의 저장 위치 확인]을 켜세요.");
+$("kFileSave").onclick = async () => {
+  const def = ($("mTitle").value.trim() || "my_motion").replace(/[\\/:*?"<>|]/g, "_");
+  let name = def;
+  if (!FS_PICK) {   // 저장 창이 없으면 이름만 묻는다
+    const got = prompt("파일 이름 (.otto.json 이 붙습니다)", def);
+    if (got === null) return;
+    name = (got.trim() || def).replace(/\.otto\.json$|\.json$/i, "").replace(/[\\/:*?"<>|]/g, "_");
+  }
+  const data = {
+    format: KF_FORMAT, version: 1, name, robot: "i2r-otto", created: new Date().toISOString(),
+    units: { yl: "deg", yr: "deg", fl: "feet speed (OttoI2R, + forward)", fr: "feet speed (OttoI2R, + forward)", d: "s", ms: "ms" },
+    rows: kRows,
+    keys: kKeys().map((k) => [k.t, k.yl, k.yr, k.fl, k.fr]),
+  };
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
+  if (FS_PICK) {
+    try {
+      const h = await window.showSaveFilePicker({ ...FS_OPTS, suggestedName: `${name}.otto.json` });
+      const w = await h.createWritable();
+      await w.write(blob); await w.close();
+      kFileInfo(`${h.name} 으로 저장했습니다. [파일 열기]를 누르면 이 폴더에서 시작합니다.`);
+    } catch (e) { if (e.name !== "AbortError") kFileInfo("저장하지 못했습니다: " + e.message, true); }
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${name}.otto.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  kFileInfo(`다운로드 폴더에 ${name}.otto.json 으로 저장했습니다 (같은 이름이 있으면 브라우저가 (1) 같은 번호를 붙입니다). 열 때는 [파일 열기]에서 다운로드 폴더를 고르세요.`);
+};
+$("kFileOpen").onclick = async () => {
+  if (!FS_PICK) { $("kFile").click(); return; }
+  try {
+    const [h] = await window.showOpenFilePicker(FS_OPTS);
+    await kOpenFile(await h.getFile());
+  } catch (e) { if (e.name !== "AbortError") kFileInfo("열지 못했습니다: " + e.message, true); }
+};
+$("kFile").onchange = async () => {
+  const f = $("kFile").files[0];
+  $("kFile").value = "";
+  if (f) await kOpenFile(f);
+};
+async function kOpenFile(f) {
+  try {
+    const j = JSON.parse(await f.text());
+    let rows = null;
+    if (Array.isArray(j.rows)) rows = j.rows;
+    else if (Array.isArray(j.keys)) {   // 키프레임만 있는 파일: 다음 키프레임까지의 시간을 d 로
+      const ks = j.keys.map((k) => Array.isArray(k) ? { t: k[0], yl: k[1], yr: k[2], fl: k[3], fr: k[4] } : k);
+      rows = ks.slice(0, -1).map((k, i) => ({ ...k, d: (ks[i + 1].t - k.t) / 1000 }));
+    }
+    if (!rows || !rows.length) throw new Error("자세 목록이 없습니다");
+    if (kRows.length && !confirm("지금 목록을 파일의 내용으로 바꿀까요?")) return;
+    kRows = kNormRows(rows); kPlayingIdx = -1;
+    if (j.name) $("mTitle").value = String(j.name).slice(0, 20);
+    kChanged();
+    kFileInfo(`${f.name} 을 열었습니다 (자세 ${kRows.length}개).`);
+  } catch (e) { alert("이 파일을 열 수 없습니다: " + e.message); }
+}
+// 재생 중 지금 자세의 줄을 칠한다 (그리기 반복이 부름)
+function kMark(ms) {
+  let i = -1, t = 0;
+  for (let j = 0; j < kRows.length; j++) { if (ms >= t) i = j; t += Math.round(kRows[j].d * 1000); }
+  if (i !== kPlayingIdx) { kPlayingIdx = i; kRender(); }
+}
+
 // ======================= 명령 미리보기 =======================
 let current = null;      // { norm, plan, samples }
 let playing = false, playT = 0, playRate = 1, curMove = null;
+let rewindPlace = null;   // 미리보기를 0초에서 시작할 때 바닥 위 자리 ([처음으로]가 여기로 되돌린다)
 let startState = { yl: 90, yr: 90, spread: false };
 
 const acts = $("acts");
@@ -537,7 +880,7 @@ function analyze(autoplay) {
   const samples = [];
   const N = 400;
   for (let i = 0; i <= N; i++) { const t = p.durationMs * i / N; samples.push({ t, ...sampleAt(p, t) }); }
-  current = { norm: r.norm, plan: p, samples, cmd: JSON.parse(typeof $("json").value === "string" ? $("json").value : "{}") };
+  current = { norm: r.norm, plan: p, start: { ...startState }, samples, cmd: JSON.parse(typeof $("json").value === "string" ? $("json").value : "{}") };
   $("vSend").disabled = !$("vSel").value;
   $("rSend").disabled = !realOn;
   playT = 0; playing = false;
@@ -553,13 +896,32 @@ function redrawPreviewCharts() {
 function startPlay(rate) {
   if (!current) return;
   if (playT >= current.plan.durationMs) playT = 0;
-  if (playT === 0) { legL.shown = startState.yl; legR.shown = startState.yr; }
+  if (playT === 0) {
+    legL.shown = current.start.yl; legR.shown = current.start.yr;
+    rewindPlace = { x: pose.x, z: pose.z, yaw: pose.yaw, n: trailN };
+  }
   playRate = rate; playing = true;
   curMove = (table.actions[current.norm.a] && table.actions[current.norm.a].move) || null;
 }
 $("pPlay").onclick = () => startPlay(1);
 $("pSlow").onclick = () => startPlay(0.5);
-$("pRewind").onclick = () => { playT = 0; playing = false; if (current) { const s = sampleAt(current.plan, 0); target = { ...s }; } redrawPreviewCharts(); };
+// 처음으로: 동영상 되감기처럼 0초로. 다리는 이 명령을 시작하기 전 자세로, 로봇은 출발한 자리로 돌아간다
+$("pRewind").onclick = () => {
+  playT = 0; playing = false;
+  if (current) {
+    const st = current.start;
+    target = { yl: st.yl, yr: st.yr, fl: 0, fr: 0 };
+    legL.shown = st.yl; legR.shown = st.yr;
+    startState = { ...st };
+    $("startPose").value = st.spread ? "spread" : "center";
+    $("pTime").textContent = "";
+  }
+  if (rewindPlace) {
+    pose.x = rewindPlace.x; pose.z = rewindPlace.z; pose.yaw = rewindPlace.yaw;
+    trailN = rewindPlace.n; trailGeo.setDrawRange(0, trailN);
+  }
+  redrawPreviewCharts();
+};
 
 // ======================= 보내기: 가상 Otto =======================
 async function api(path, body) {
@@ -587,8 +949,7 @@ async function pollVirtual() {
   const lastTx = o.tx && o.tx[0] ? `\n보낸 답: ${o.tx[0].text}` : "";
   $("vStatus").textContent = `서버 ${j.server}, 그룹 ${j.group}, ${o.connected ? "접속됨" : "접속 안 됨"}\n지금: ${what}${lastTx}`;
 }
-setInterval(pollVirtual, 1000);
-pollVirtual();
+if (!ON_ROBOT) { setInterval(pollVirtual, 1000); pollVirtual(); }
 $("vSend").onclick = async () => {
   if (!current) return;
   const cmd = { ...current.cmd, m: $("vSel").value };
@@ -597,14 +958,67 @@ $("vSend").onclick = async () => {
   playT = 0; startPlay(1);
 };
 
-// ======================= 보내기: 실제 로봇 (standalone) =======================
+// ======================= 보내기: 실제 로봇 =======================
+// 두 가지 길:
+//   mqtt  시뮬레이터용 프로그램(sim/otto-firmware/otto-sim)을 쓴 로봇. 시뮬레이터와 같은 MQTT 서버·그룹에 붙어 있다.
+//         보내기 POST /api/otto/mqtt {m, cmd}, 답 GET /api/otto/mqev?m=&s=
+//   web   standalone 로봇(http://otto.local). 보내기 POST /api/otto/real {host, cmd}, 답 GET /api/otto/ev
 let realOn = false, realS = 0, realTimer = null, realFail = 0;
+let realMode = "mqtt", realTarget = "";   // [연결]을 누를 때 정한다
+const NOT_REACHED = { ok: false, error: "시뮬레이터에 연결하지 못했습니다" };
 function realStatus(text) { $("rStatus").textContent = text; }
+function pickedMode() { return document.querySelector('input[name="rMode"]:checked').value; }
+// 로봇 안에서 열렸을 때: 로봇의 /cmd, /ev 를 바로 부르고 sim.py 와 같은 {ok, res} 모양으로 돌려준다
+async function robotReq(path, text) {
+  try {
+    const r = await fetch(path, text ? { method: "POST", headers: { "Content-Type": "text/plain" }, body: text } : { cache: "no-store" });
+    if (!r.ok) return { ok: false, error: `로봇이 ${r.status}로 답했습니다` };
+    return { ok: true, res: await r.json() };
+  } catch (e) { return { ok: false, error: "로봇에 연결하지 못했습니다. 로봇이 켜져 있고 같은 공유기인지 확인하세요" }; }
+}
 async function realSend(cmd) {
-  const r = await api("/api/otto/real", { host: $("rHost").value.trim(), cmd }).catch(() => ({ ok: false, error: "시뮬레이터에 연결하지 못했습니다" }));
+  if (ON_ROBOT) {
+    const r = await robotReq("/cmd", JSON.stringify(cmd));
+    if (!r.ok) realStatus("보내지 못했습니다: " + (r.error || ""));
+    return r;
+  }
+  const r = realMode === "mqtt"
+    ? await api("/api/otto/mqtt", { m: realTarget, cmd }).catch(() => NOT_REACHED)
+    : await api("/api/otto/real", { host: realTarget, cmd }).catch(() => NOT_REACHED);
   if (!r.ok) realStatus("보내지 못했습니다: " + (r.error || ""));
   return r;
 }
+function modeUi() {
+  const m = pickedMode();
+  $("rRowMqtt").classList.toggle("hide", m !== "mqtt");
+  $("rRowWeb").classList.toggle("hide", m !== "web");
+  $("rNote").textContent = m === "mqtt"
+    ? "시뮬레이터용 프로그램을 쓴 로봇이 이 시뮬레이터와 같은 서버·그룹에 붙으면 목록에 나타납니다. 처음이면 아래 [USB로 로봇에 프로그램 쓰기]를 하세요. 공개 서버라 0.1~0.3초 늦게 따라올 수 있습니다."
+    : "standalone 펌웨어(같은 공유기, http://otto.local 또는 IP 주소)일 때 됩니다. 연결해 두면 이 화면이 0.7초마다 로봇에 말을 걸어 둡니다. 화면을 닫으면 로봇이 3초 안에 스스로 멈춥니다.";
+}
+for (const el of document.querySelectorAll('input[name="rMode"]')) el.onchange = modeUi;
+modeUi();
+// 같은 그룹에 붙은 실제 Otto 목록 (가상 Otto 는 빼고)
+async function pollRealOttos() {
+  let j;
+  try { j = await api("/api/devices"); } catch (e) { return; }
+  const list = (j.devices || []).filter((d) => d.t === "i2r-otto" && !d.sim);
+  const sel = $("rMac");
+  const want = list.map((d) => d.mac + (d.online ? "1" : "0")).join(",");
+  if (sel.dataset.list === want) return;
+  const keep = sel.value;
+  sel.innerHTML = list.length
+    ? list.map((d) => `<option value="${d.mac}">${d.mac} ${d.online ? "(접속됨)" : "(꺼짐)"}${d.ver ? " " + d.ver : ""}</option>`).join("")
+    : `<option value="">아직 없음 (아래 USB로 프로그램 쓰기)</option>`;
+  sel.dataset.list = want;
+  if (list.find((d) => d.mac === keep)) sel.value = keep;
+}
+if (!ON_ROBOT) { setInterval(pollRealOttos, 1500); pollRealOttos(); }
+// 화면을 닫으면 MQTT 로봇을 멈춘다 (standalone 은 로봇이 3초 뒤 스스로 멈춘다)
+window.addEventListener("pagehide", () => {
+  if (realOn && realMode === "mqtt")
+    navigator.sendBeacon("/api/otto/mqtt", new Blob([JSON.stringify({ m: realTarget, cmd: { c: "ot", a: "stop" } })], { type: "application/json" }));
+});
 // 로봇이 /ev 로 보낸 답 가운데 이 화면이 쓰는 것
 function onRobotEvent(e) {
   if (!e || typeof e !== "object") return;
@@ -613,7 +1027,7 @@ function onRobotEvent(e) {
   if (e.c !== "om") return;
   const ERR = { bad_n: "칸 번호가 틀렸습니다", bad_part: "조각이 빠졌습니다. 다시 저장하세요", bad_v: "값이 틀렸습니다", too_long: "키프레임이 너무 많습니다",
                 fs_fail: "로봇 저장 공간에 쓰지 못했습니다", no_clip: "그 칸이 비어 있습니다", busy: "AI 대화 중이라 재생하지 않습니다" };
-  if (!e.ok) { clipInfo(`로봇: ${e.a} 실패 (${ERR[e.err] || e.err})`); return; }
+  if (!e.ok) { if (e.a === "save" && saving) saving.failed = e.err || "?"; clipInfo(`로봇: ${e.a} 실패 (${ERR[e.err] || e.err})`); return; }
   if (e.a === "list") {
     const ls = e.ls || [];
     clipInfo(ls.length ? "로봇에 저장된 내 동작\n" + ls.map((x) => `  ${x.n}번 ${x.tx || "(이름 없음)"}  ${(x.ms / 1000).toFixed(1)}초, ${x.k}개`).join("\n") : "로봇에 저장된 내 동작이 없습니다");
@@ -627,8 +1041,10 @@ function onRobotEvent(e) {
 function clipInfo(text) { $("mClipInfo").textContent = text; }
 let saving = null;
 async function realPoll() {
-  const host = $("rHost").value.trim();
-  const j = await api(`/api/otto/ev?host=${encodeURIComponent(host)}&s=${realS}`).catch(() => ({ ok: false, error: "시뮬레이터에 연결하지 못했습니다" }));
+  const host = realMode === "mqtt" ? `MQTT 로봇 ${realTarget}` : realTarget;
+  const j = ON_ROBOT ? await robotReq("/ev?s=" + realS) : realMode === "mqtt"
+    ? await api(`/api/otto/mqev?m=${encodeURIComponent(realTarget)}&s=${realS}`).catch(() => NOT_REACHED)
+    : await api(`/api/otto/ev?host=${encodeURIComponent(realTarget)}&s=${realS}`).catch(() => NOT_REACHED);
   if (!j.ok) {
     realFail++;
     realStatus(j.error || "연결하지 못했습니다");
@@ -643,7 +1059,8 @@ async function realPoll() {
   const prev = $("rStatus").dataset.ev || "";
   const lines = evs.length ? evs.slice(-3).join("\n") : prev;
   $("rStatus").dataset.ev = lines;
-  realStatus(`${host} 연결됨. 지금 동작: ${res.a || "멈춤"}${lines ? "\n로봇의 답: " + lines : ""}`);
+  const offline = realMode === "mqtt" && res.online === false ? "\n⚠ 로봇이 서버에 없습니다 (꺼졌거나 Wi-Fi가 끊김)" : "";
+  realStatus(`${host} 연결됨. 지금 동작: ${res.a || "멈춤"}${offline}${lines ? "\n로봇의 답: " + lines : ""}`);
 }
 function realDisconnect(msg) {
   realOn = false;
@@ -651,6 +1068,8 @@ function realDisconnect(msg) {
   $("rConn").textContent = "연결";
   $("rSend").disabled = true; $("rStop").disabled = true;
   $("mLive").checked = false;
+  for (const el of document.querySelectorAll('input[name="rMode"]')) el.disabled = false;
+  $("rMac").disabled = false; $("rHost").disabled = false;
   realButtons();
   if (msg) realStatus(msg);
 }
@@ -658,18 +1077,40 @@ function realButtons() {
   for (const id of ["mLive", "mRPlay", "mList", "mDel"]) $(id).disabled = !realOn;
   $("mSave").disabled = !(realOn && window.lastRec);
 }
-$("rConn").onclick = async () => {
-  if (realOn) { realDisconnect("연결을 끊었습니다. 로봇이 웹으로 시작한 동작은 3초 안에 멈춥니다."); return; }
+async function realConnect(mode, target) {
+  realMode = mode; realTarget = target;
   realStatus("연결하는 중...");
   realS = 0; realFail = 0;
   await realPoll();
-  if (realFail) { realStatus($("rStatus").textContent); return; }
+  if (realFail) { realStatus($("rStatus").textContent); return false; }
   realOn = true;
   $("rConn").textContent = "연결 끊기";
   $("rSend").disabled = !current; $("rStop").disabled = false;
+  for (const el of document.querySelectorAll('input[name="rMode"]')) el.disabled = true;
+  $("rMac").disabled = true; $("rHost").disabled = true;
   realButtons();
   realTimer = setInterval(realPoll, 700);
+  return true;
+}
+$("rConn").onclick = async () => {
+  if (realOn) {
+    if (realMode === "mqtt") await realSend({ c: "ot", a: "stop" });
+    realDisconnect(realMode === "mqtt" ? "연결을 끊었습니다 (멈춤을 보냈습니다)." : "연결을 끊었습니다. 로봇이 웹으로 시작한 동작은 3초 안에 멈춥니다.");
+    return;
+  }
+  const mode = pickedMode();
+  const target = mode === "mqtt" ? $("rMac").value : $("rHost").value.trim();
+  if (!target) { realStatus(mode === "mqtt" ? "목록에 로봇이 없습니다. 아래 [USB로 로봇에 프로그램 쓰기]를 먼저 하세요." : "로봇 주소를 넣으세요 (예: otto.local)"); return; }
+  await realConnect(mode, target);
 };
+// 로봇 안에서 열렸으면 고를 것 없이 이 로봇과 바로 연결한다
+if (ON_ROBOT) {
+  document.querySelector('input[name="rMode"][value="web"]').checked = true;
+  modeUi();
+  $("rRowWeb").classList.add("hide");
+  $("rNote").textContent = "이 화면이 0.7초마다 로봇에 말을 걸어 둡니다. 화면을 닫으면 로봇이 웹으로 시작한 동작을 3초 안에 스스로 멈춥니다.";
+  realConnect("web", location.host);
+}
 
 // ---- 실제 로봇과 함께 (ot pose) ----
 let liveBusy = false, liveSentAt = 0, liveLast = null;
@@ -697,9 +1138,12 @@ async function liveTick(now) {
 
 // ---- 내 동작 (om) ----
 const slotKeys = {};   // 이 화면에서 저장한 칸의 키프레임 (로봇에서 재생할 때 화면도 같이 보여 줌)
-$("mSave").onclick = async () => {
-  if (!realOn || !window.lastRec) return;
-  const n = +$("mSlot").value;
+const slotSrc = {};    // 칸마다 마지막으로 저장한 동작 (저장하지 않고 재생하려 할 때 알려 주려고)
+const slotSig = {};    // 칸마다 저장한 키프레임의 내용 (같은 동작이면 다시 저장하지 않는다)
+// 지금 만든 동작(window.lastRec)을 로봇의 n번 칸에 저장한다. 로봇이 조각마다 답하면 true (최대 10초)
+async function saveClip(n) {
+  if (!realOn || !window.lastRec) return false;
+  const src = window.lastRec;
   const tx = $("mTitle").value.trim() || `내 동작 ${n}`;
   const keys = clipSimplify(window.lastRec.keys);
   if (keys.length < 2) { clipInfo("녹화가 너무 짧습니다"); return; }
@@ -710,15 +1154,26 @@ $("mSave").onclick = async () => {
     const r = await realSend(m);
     if (!r.ok) { clipInfo("저장하지 못했습니다: " + (r.error || "")); saving = null; return; }
   }
-  slotKeys[n] = keys;
-  const raw = window.lastRec.keys;
+  const raw = src.keys;
   if ((raw[raw.length - 1].t - raw[0].t) > CLIP.maxMs) clipInfo(`앞의 ${CLIP.maxMs / 1000}초만 저장합니다. 보내는 중...`);
-};
+  const job = saving, end = Date.now() + 10000;
+  while (Date.now() < end && saving === job && !job.failed) await new Promise((r) => setTimeout(r, 150));
+  if (saving !== job) { slotKeys[n] = keys; slotSrc[n] = src; slotSig[n] = JSON.stringify(keys); return true; }   // 다 받았다 (onRobotEvent 가 saving 을 비움)
+  if (!job.failed) clipInfo("로봇이 저장했다는 답이 없습니다. 연결을 확인하고 다시 저장하세요.");
+  saving = null;
+  return false;
+}
+$("mSave").onclick = () => saveClip(+$("mSlot").value);
 $("mRPlay").onclick = async () => {
   if (!realOn) return;
   if (!confirm("실제 로봇이 움직입니다.\n로봇을 바닥에 내려놓고, 주변에 떨어질 곳이 없는지 확인했나요?")) return;
   $("mLive").checked = false;
   const n = +$("mSlot").value;
+  // 방금 만든 동작을 아직 이 칸에 저장하지 않았으면 먼저 묻는다
+  if (window.lastRec && slotSig[n] !== JSON.stringify(clipSimplify(window.lastRec.keys)) &&
+      confirm(`방금 만든 동작(${window.lastRec.src})을 아직 로봇에 저장하지 않았습니다.\n${n}번 칸에 저장하고 재생할까요?\n\n[취소]: 저장하지 않고, 로봇에 이미 있는 ${n}번을 재생합니다.`)) {
+    if (!(await saveClip(n))) return;
+  }
   const rp = Math.max(0, Math.min(100, Math.round(+$("mRp").value || 0)));
   const r = await realSend({ c: "om", a: "play", n, rp });
   if (r.ok && slotKeys[n]) recPlay = { t0: performance.now(), keys: slotKeys[n], loop: rp };   // 화면도 같이 재생
@@ -727,23 +1182,260 @@ $("mList").onclick = () => realSend({ c: "om", a: "list" });
 $("mDel").onclick = async () => {
   const n = +$("mSlot").value;
   if (!confirm(`로봇의 ${n}번 내 동작을 지울까요?`)) return;
+  delete slotSrc[n]; delete slotKeys[n]; delete slotSig[n];
   realSend({ c: "om", a: "del", n });
 };
 $("rSend").onclick = async () => {
   if (!current || !realOn) return;
   if (!confirm("실제 로봇이 움직입니다.\n로봇을 바닥에 내려놓고, 주변에 떨어질 곳이 없는지 확인했나요?")) return;
   $("mLive").checked = false;
-  const r = await api("/api/otto/real", { host: $("rHost").value.trim(), cmd: current.cmd });
-  if (!r.ok) { realStatus("보내지 못했습니다: " + (r.error || "")); return; }
-  realStatus(`보냈습니다: ${JSON.stringify(current.cmd)}\n로봇의 답: ${JSON.stringify(r.res)}`);
+  const r = await realSend(current.cmd);
+  if (!r.ok) return;
+  realStatus(`보냈습니다: ${JSON.stringify(current.cmd)}${r.res ? "\n로봇의 답: " + JSON.stringify(r.res) : ""}`);
   playT = 0; startPlay(1);
 };
 $("rStop").onclick = async () => {
-  const r = await api("/api/otto/real", { host: $("rHost").value.trim(), cmd: { c: "ot", a: "stop" } });
+  const r = await realSend({ c: "ot", a: "stop" });
   realStatus(r.ok ? "멈춤을 보냈습니다" : "보내지 못했습니다: " + (r.error || ""));
   playing = false; target.fl = 0; target.fr = 0;
   $("mLive").checked = false; recPlay = null;
   if (mode === "manual") setSliders({ fl: 0, fr: 0 });
+};
+
+// ======================= USB로 로봇에 프로그램 쓰기 (Web Serial: Chrome, Edge) =======================
+// 1) firmware/otto/ 의 .bin 4개를 esptool-js 로 로봇에 쓴다 (통합 16MB .bin 은 쓰지 않음: NVS 의 Wi-Fi·보정값, SPIFFS 의 내 동작이 남는다)
+// 2) USB 로 {"c":"gs"} 를 보내 시뮬레이터용 프로그램인지, MAC 이 무엇인지 확인한다
+//    (Otto 보드는 칩의 USB 를 직접 써서, 리셋하면 USB 가 잠깐 끊긴다. 그래서 리셋해서 시작 글을 읽는 대신 묻는다)
+// 3) {"c":"si", Wi-Fi, 이 시뮬레이터의 서버·포트·그룹} 을 보내면 로봇이 저장하고 다시 시작한다
+// 4) 로봇이 MQTT 로 붙어 목록에 나타나면 고르고 연결한다
+// 비밀번호는 USB 로 로봇에만 간다. 시뮬레이터(서버)로 보내지 않고, 화면 기록에서도 가린다.
+const USB_VIDS = [0x303a, 0x1a86, 0x10c4, 0x0403];   // ESP32-S3 내장 USB, CH340, CP210x, FTDI
+const ESPTOOL_URL = "https://cdn.jsdelivr.net/npm/esptool-js@0.6.1/bundle.js";
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+const ser = { port: null, reader: null, piped: null, text: "" };
+let fwBusy = false, fwPort = null, simInfo = null;
+
+function fwMsg(text, bad) { $("fwMsg").textContent = text; $("fwMsg").style.color = bad ? "var(--err)" : ""; }
+const fwMask = (t) => t.replace(/("(?:pass(?:word)?|pw|mqttpass)"\s*:\s*")((?:[^"\\]|\\.)*)"/gi, '$1***"');
+function fwLog(t) {
+  const el = $("fwLog");
+  el.textContent = (el.textContent + fwMask(t)).slice(-6000);
+  el.scrollTop = el.scrollHeight;
+}
+function fwLock(on) {
+  fwBusy = on;
+  $("fwGo").disabled = on || !navigator.serial;
+  $("fwSi").disabled = on || !navigator.serial;
+}
+async function fwSimInfo() {
+  try { simInfo = await api("/api/boards"); } catch (e) { simInfo = null; }
+  $("fwSrv").textContent = simInfo
+    ? `넣을 서버: ${simInfo.server}:${simInfo.port}, 그룹 ${simInfo.group} (이 시뮬레이터와 같게)` + (simInfo.user ? " ⚠ 아이디가 있는 서버라 화면에서는 넣을 수 없습니다" : "")
+    : "시뮬레이터에 연결하지 못했습니다";
+}
+if (!ON_ROBOT) { fwSimInfo(); setInterval(fwSimInfo, 5000); }
+if (!navigator.serial) { fwLock(false); fwMsg("이 브라우저는 USB(Web Serial)를 쓸 수 없습니다. Chrome이나 Edge로 http://localhost:8000/otto 를 여세요.", true); }
+
+// ask: 없으면 고르는 창을 연다. pick: 늘 고르는 창을 연다 (프로그램 쓰기는 어느 보드인지 사람이 고른다)
+async function fwGetPort(ask, pick) {
+  if (!pick) try {
+    const known = (await navigator.serial.getPorts()).filter((p) => USB_VIDS.includes((p.getInfo() || {}).usbVendorId));
+    if (fwPort && known.includes(fwPort)) return fwPort;
+    if (known.length === 1) return (fwPort = known[0]);
+  } catch (e) { /* */ }
+  if (!ask) return null;
+  try {
+    return (fwPort = await navigator.serial.requestPort({ filters: USB_VIDS.map((v) => ({ usbVendorId: v })) }));
+  } catch (e) {
+    fwMsg("포트를 고르지 않았습니다. 목록에 없으면 USB 케이블(충전 전용이 아닌지)을 확인하세요.", true);
+    return null;
+  }
+}
+if (navigator.serial) navigator.serial.addEventListener("disconnect", (e) => { if (e.target === fwPort && !fwBusy) fwPort = null; });
+
+async function serOpen(port) {
+  await serClose();
+  await port.open({ baudRate: 115200 });
+  try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) { /* */ }
+  const dec = new TextDecoderStream();
+  ser.piped = port.readable.pipeTo(dec.writable).catch(() => {});
+  ser.reader = dec.readable.getReader();
+  ser.port = port;
+  const reader = ser.reader;
+  (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        ser.text = (ser.text + value).slice(-20000);
+        fwLog(value);
+      }
+    } catch (e) { /* USB 가 끊김 (로봇이 다시 시작) */ }
+  })();
+}
+async function serClose() {
+  if (!ser.reader) return;
+  const { reader, piped, port } = ser;
+  ser.reader = null;
+  try { await reader.cancel(); } catch (e) { /* */ }
+  await piped;
+  try { await port.close(); } catch (e) { /* */ }
+}
+async function serWrite(line) {
+  const w = ser.port.writable.getWriter();
+  try { await w.write(new TextEncoder().encode(line + "\n")); } finally { w.releaseLock(); }
+}
+async function serWaitFor(ms, until) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { const v = until(); if (v) return v; await sleepMs(100); }
+  return until();
+}
+
+// 로봇에 {"c":"gs"} 를 보내 상태 한 줄을 받는다. 시뮬레이터용 프로그램이면 {m, ver:"otto-sim-..", e(그룹)}
+// 로봇이 막 다시 시작했으면 USB 가 다시 붙을 때까지 기다리며 여러 번 묻는다
+async function fwAsk(totalMs) {
+  const end = Date.now() + totalMs;
+  while (Date.now() < end) {
+    const port = await fwGetPort(false);
+    if (port) {
+      try {
+        if (ser.port !== port || !ser.reader) await serOpen(port);
+        ser.text = "";
+        await serWrite('{"c":"gs"}');
+        const found = await serWaitFor(1500, () => {
+          for (const l of ser.text.split("\n")) {
+            const s = l.trim();
+            if (!s.startsWith("{")) continue;
+            try { const j = JSON.parse(s); if (j.m || j.err || j.ok === 0) return j; } catch (e) { /* 줄이 아직 덜 옴 */ }
+          }
+          return null;
+        });
+        if (found) return found;
+      } catch (e) { await serClose(); }
+    }
+    await sleepMs(700);
+  }
+  return null;
+}
+
+async function sha256hex(buf) {
+  const h = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function fwSiLine() {
+  const ssid = $("fwSsid").value.trim();
+  if (!ssid) { fwMsg("Wi-Fi 이름을 넣으세요 (2.4GHz 공유기).", true); $("fwSsid").focus(); return null; }
+  if (!simInfo) { fwMsg("시뮬레이터에 연결하지 못했습니다. sim.py 가 켜져 있는지 확인하세요.", true); return null; }
+  if (simInfo.user) { fwMsg("시뮬레이터가 아이디가 있는 서버를 씁니다. 그 비밀번호는 화면에서 넣을 수 없어서, sim/setup-board.ps1 을 쓰세요.", true); return null; }
+  if (/(^|\.)i2r\.link$/i.test(simInfo.server)) { fwMsg("i2r.link 서버는 공식 펌웨어 전용입니다. 시뮬레이터를 test.mosquitto.org 같은 서버로 켜세요.", true); return null; }
+  return JSON.stringify({ c: "si", ssid, password: $("fwPw").value, mqttBroker: simInfo.server, mqttPort: simInfo.port, g: simInfo.group });
+}
+
+// 시뮬레이터용 프로그램인지 확인 → si → 목록에 나타나면 연결
+async function fwConfigure(line) {
+  fwMsg("로봇에게 묻는 중입니다 (시뮬레이터용 프로그램인지)...");
+  const st = await fwAsk(15000);
+  if (!st) { fwMsg("로봇이 답하지 않았습니다. USB를 다시 꽂고 [설정만 보내기]를 누르세요.", true); return; }
+  if (!String(st.ver || "").startsWith("otto-sim")) {
+    fwMsg("로봇에 시뮬레이터용 프로그램이 없습니다 (standalone 등). [프로그램 쓰기 + 설정]을 누르세요.", true);
+    return;
+  }
+  const mac = String(st.m || "").toUpperCase();
+  fwLog(`\n── 로봇 ${mac}, ${st.ver}. 설정 보냄 (Wi-Fi ${$("fwSsid").value.trim()}, ${simInfo.server}:${simInfo.port}, 그룹 ${simInfo.group}, 비밀번호는 가림)\n`);
+  ser.text = "";
+  await serWrite(line);
+  const ok = await serWaitFor(5000, () => (ser.text.match(/\{"c":"si","ok":(true|false)(?:,"err":"(\w+)")?/) || null));
+  if (!ok || ok[1] !== "true") { fwMsg(`로봇이 설정을 받지 않았습니다 (${ok ? ok[2] : "답 없음"}).`, true); return; }
+  $("fwPw").value = "";
+  fwMsg("✅ 설정을 넣었습니다. 로봇이 다시 시작해서 서버에 붙기를 기다립니다 (최대 40초)...");
+  await sleepMs(1500);
+  await serClose();
+  const end = Date.now() + 40000;
+  let dev = null;
+  while (Date.now() < end && !dev) {
+    await sleepMs(1500);
+    try { const j = await api("/api/devices"); dev = (j.devices || []).find((d) => d.mac === mac && d.online); } catch (e) { /* */ }
+  }
+  if (!dev) {
+    fwMsg(`로봇(${mac})이 서버에 나타나지 않았습니다. Wi-Fi 이름·비밀번호, 2.4GHz 공유기인지 확인하고 [설정만 보내기]를 다시 누르세요. [로봇이 보낸 글 보기]에서 USB를 다시 꽂으면 접속 과정을 볼 수 있습니다.`, true);
+    return;
+  }
+  await pollRealOttos();
+  document.querySelector('input[name="rMode"][value="mqtt"]').checked = true;
+  modeUi();
+  $("rMac").value = mac;
+  if (realOn) realDisconnect();
+  await realConnect("mqtt", mac);
+  fwMsg(`✅ ${mac} 를 연결했습니다. 이제 슬라이더, 내 동작, [실제 로봇에 보내기]가 이 로봇으로 갑니다.`);
+}
+
+$("fwSi").onclick = async () => {
+  if (fwBusy) return;
+  const line = fwSiLine();
+  if (!line) return;
+  if (!(await fwGetPort(true))) return;
+  fwLock(true);
+  try { await fwConfigure(line); } finally { await serClose(); fwLock(false); }
+};
+
+$("fwGo").onclick = async () => {
+  if (fwBusy) return;
+  const line = fwSiLine();
+  if (!line) return;
+  const port = await fwGetPort(true, true);   // 포트 고르기는 버튼을 누른 직후에만 열 수 있다
+  if (!port) return;
+  if (!confirm("로봇에 시뮬레이터용 프로그램을 씁니다. 지금 들어 있는 프로그램(standalone 등)은 지워집니다.\n(보정값, 내 동작, Wi-Fi 설정은 남습니다)\n로봇을 바닥에 눕히거나 손으로 잡고 있나요?")) return;
+  fwLock(true);
+  $("fwBar").style.width = "0";
+  let transport = null;
+  try {
+    fwMsg("프로그램 파일을 준비하는 중입니다...");
+    const man = await (await fetch("/firmware/otto/manifest.json", { cache: "no-store" })).json().catch(() => null);
+    if (!man || !man.app) { fwMsg("프로그램 파일이 없습니다. sim/firmware/build_otto_firmware.py 로 만드세요.", true); return; }
+    const fileArray = [];
+    for (const f of [...man.parts, man.app]) {
+      const buf = await (await fetch("/firmware/otto/" + f.file, { cache: "no-store" })).arrayBuffer();
+      if (f.sha256 && (await sha256hex(buf)) !== f.sha256) { fwMsg(`${f.file} 파일이 손상되었습니다. 저장소를 다시 받으세요.`, true); return; }
+      fileArray.push({ data: new Uint8Array(buf), address: f.addr });
+    }
+    let esptool;
+    try { esptool = await import(ESPTOOL_URL); } catch (e) { fwMsg("다운로드 도구(esptool-js)를 불러오지 못했습니다. 인터넷 연결을 확인하세요.", true); return; }
+    await serClose();
+    fwMsg("로봇에 접속하는 중입니다 (다운로드 모드)...");
+    fwLog(`\n── ${man.version} 쓰기 시작 (esptool-js)\n`);
+    transport = new esptool.Transport(port, false);
+    const loader = new esptool.ESPLoader({ transport, baudrate: 460800,
+      terminal: { clean() {}, writeLine: (d) => fwLog(String(d) + "\n"), write: (d) => fwLog(String(d)) } });
+    const chip = await Promise.race([loader.main(), sleepMs(25000).then(() => { throw new Error("boot_timeout"); })]);
+    if (!/ESP32-S3/i.test(chip)) { fwMsg(`이 보드는 ${chip}입니다. Otto 보드(i2r-05, ESP32-S3)가 아닙니다.`, true); return; }
+    const total = fileArray.reduce((n, f) => n + f.data.length, 0);
+    const before = fileArray.map((f, i) => fileArray.slice(0, i).reduce((n, x) => n + x.data.length, 0));
+    fwMsg(`${man.version} 을 쓰는 중입니다... (1분쯤 걸립니다. USB를 뽑지 마세요)`);
+    await loader.writeFlash({
+      fileArray, flashMode: "keep", flashFreq: "keep", flashSize: "keep", eraseAll: false, compress: true,
+      reportProgress: (i, written, size) => {
+        const done = before[i] + (written / Math.max(1, size)) * fileArray[i].data.length;
+        $("fwBar").style.width = `${Math.min(100, (done / total) * 100).toFixed(1)}%`;
+      },
+    });
+    await loader.after("hard_reset");
+    await transport.disconnect();
+    transport = null;
+    $("fwBar").style.width = "100%";
+    fwMsg(`✅ ${man.version} 을 썼습니다. 로봇이 다시 시작합니다...`);
+    await sleepMs(2500);
+    await fwConfigure(line);
+  } catch (e) {
+    const why = e && e.message ? e.message : String(e);
+    if (why === "boot_timeout") fwMsg("로봇이 다운로드 모드로 들어가지 않았습니다. 보드의 BOOT 버튼을 누른 채로 RESET을 눌렀다 떼고, 다시 [프로그램 쓰기 + 설정]을 누르세요.", true);
+    else if (/open|busy|access|InvalidState|NetworkError/i.test(why)) fwMsg(`포트를 열 수 없습니다 (${why}). Arduino 시리얼 모니터처럼 COM 포트를 쓰는 프로그램을 닫고 다시 누르세요.`, true);
+    else fwMsg(`쓰지 못했습니다: ${why}. USB를 다시 꽂고 다시 누르세요.`, true);
+  } finally {
+    if (transport) { try { await transport.disconnect(); } catch (e) { /* */ } }
+    await serClose();
+    fwLock(false);
+  }
 };
 
 // ======================= 그리기 반복 =======================
@@ -772,12 +1464,18 @@ function frame(now) {
       const round = Math.floor(t / len);
       const more = recPlay.loop === 0 || round < (recPlay.loop || 1);
       if (!more) {
-        recPlay = null; setSliders({ fl: 0, fr: 0, ...(window.lastRec && ks === window.lastRec.keys ? {} : { yl: 90, yr: 90 }) });
+        const kf = recPlay.kf;
+        // 로봇(clip.h)은 내 동작이 끝나면 발을 멈추고 엉덩이를 가운데로 세운다. 한 자세씩 만든 동작은 화면도 같게.
+        // (녹화를 화면에서만 다시 볼 때는 마지막 자세에 둔다)
+        const keep = !kf && saveSources.rec && ks === saveSources.rec.keys;
+        recPlay = null; setSliders({ fl: 0, fr: 0, ...(keep ? {} : { yl: 90, yr: 90 }) });
         if (window.lastRec) $("mCode").textContent = recCode(window.lastRec.keys);
+        if (kf) { kPlayingIdx = -1; kRender(); }
       } else {
         t -= round * len;
         setSliders(clipSample(ks.map((k) => ({ ...k, t: k.t - t0k })), t));
         $("mRecInfo").textContent = `재생 ${(t / 1000).toFixed(1)}초`;
+        if (recPlay.kf) kMark(t);
       }
     }
     const t = now - manualT0;
@@ -793,6 +1491,11 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// 한 자세씩 만들기: 이 브라우저에 남겨 둔 목록 되살리기 (realOn 등이 모두 준비된 뒤)
+kLoadLocal();
+kChanged();
+pickSaveSource();
 
 // 처음 화면: 앞으로 걷기 2초
 $("json").value = JSON.stringify({ c: "ot", a: "wf", du: 2, sp: 100 });

@@ -120,7 +120,12 @@ python sim.py --otto 1                            가상 Otto 로봇 1대 더 (�
   - 둘 다 standalone 0.1.12 이상 펌웨어가 필요합니다 (protocol.md 10.3).
 - **명령 미리보기**: `{"c":"ot","a":"wf","du":2,"sp":100}`을 넣으면 실제 펌웨어 규칙으로 검사하고(틀린 값, 범위 밖, 안 듣는 sp는 알림), 시간 그래프와 3D로 먼저 보여 줍니다.
 - **가상 Otto에 보내기**: MQTT로 가상 Otto에 보냅니다. 답(`ack`, `err`)이 실제 로봇과 같습니다.
-- **실제 로봇에 보내기**: [로봇 연결]에서 standalone Otto(`otto.local` 또는 같은 공유기의 주소)에 연결합니다. `ot`, `om` 명령만 보냅니다. 움직이기 전에 한 번 묻고, 멈춤 버튼이 있습니다.
+- **실제 로봇에 보내기**: [로봇 연결]에서 고릅니다. `ot`, `om` 명령만 보냅니다. 움직이기 전에 한 번 묻고, 멈춤 버튼이 있습니다.
+  - **standalone**: standalone Otto(`otto.local` 또는 같은 공유기의 주소).
+  - **MQTT 로봇**: 시뮬레이터용 Otto 펌웨어(`otto-firmware/otto-sim`)를 쓴 로봇. 시뮬레이터와 같은 서버·그룹에 붙습니다. 화면의 [USB로 로봇에 프로그램 쓰기]로 프로그램과 Wi-Fi를 넣습니다 (Chrome, Edge).
+- **한 자세씩 만들기**: 자세를 하나씩 기억해 표로 고치고 이어서 재생합니다. 파일(`.otto.json`)로 저장·열기, 로봇의 내 동작으로 저장.
+- **몸 기울기 보기**: 두 발이 모두 바닥에 닿도록 몸을 옆으로 기울여 그립니다 (기본 켬). 그림만 바뀝니다.
+- **로봇 안에서**: standalone 0.1.17부터 같은 화면이 로봇에 들어 있습니다 (`http://otto.local/sim`, PC 시뮬레이터 없이). 화면을 고치면 `python build_otto_page.py`로 `standalone/i2r-otto/sim_page.h`를 다시 만들고 펌웨어를 다시 컴파일합니다.
 
 동작 표는 `web/otto/motions.json`, 검사와 시간 계산은 `web/otto/interpreter.js`, 가상 로봇은 `otto_board.py`입니다.
 움직임 거리(`move`)는 대략값이라 실제 로봇과 다를 수 있습니다.
@@ -167,5 +172,7 @@ python test_protocol.py --server broker.emqx.io --group sim-xxxx --mac 02:AB:CD:
 | `web/index.html` | 화면 (외부 주소 없음, 인터넷이 없어도 열림) |
 | `web/otto.html` | Otto 3D 화면 (three.js를 인터넷에서 받음) |
 | `web/otto/motions.json`, `interpreter.js` | Otto 동작 표와 명령 검사, 시간 계산 |
+| `build_otto_page.py` | Otto 화면을 standalone 펌웨어용 `sim_page.h`로 만들기 |
+| `otto-firmware/otto-sim/`, `firmware/otto/` | 시뮬레이터용 Otto 펌웨어 소스와 bin (`firmware/build_otto_firmware.py`로 만듦) |
 | `test_protocol.py` | 규칙 시험 모음 |
 | `start-sim.bat` | 두 번 눌러 켜기 (Windows) |

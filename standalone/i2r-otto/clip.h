@@ -24,8 +24,8 @@
 
 #pragma once
 
-const int POSE_YL_MIN = 55, POSE_YL_MAX = 180;   // OttoI2R 의 YL_ANGLE_MIN/MAX
-const int POSE_YR_MIN = 0, POSE_YR_MAX = 135;    // OttoI2R 의 YR_ANGLE_MIN/MAX
+const int POSE_YL_MIN = 45, POSE_YL_MAX = 180;   // OttoI2R 1.1.1 의 YL_ANGLE_MIN/MAX
+const int POSE_YR_MIN = 0, POSE_YR_MAX = 145;    // OttoI2R 1.1.1 의 YR_ANGLE_MIN/MAX
 const int POSE_FEET_MAX = 400;
 const unsigned long POSE_FEET_MS = 500;   // 이 시간 동안 pose 가 없으면 발을 멈춘다
 const unsigned long POSE_END_MS = 2000;   // 이 시간 동안 pose 가 없으면 pose 를 끝낸다

@@ -88,6 +88,9 @@ class UIClient:
         self.sent = collections.deque(maxlen=30)   # 제어 화면이 보낸 명령 (화면에 글자로 보여 줌)
         self.lock = threading.Lock()
         self.seq = 0
+        # Otto 화면의 "MQTT 로봇"이 가져가는 로봇의 답(ot, om, oc, err). 번호를 붙여 새 것만 준다 (standalone /ev 와 같은 모양)
+        self.otto_ev = collections.deque(maxlen=200)
+        self.otto_seq = 0
         self.cli = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
                                client_id="i2r-sim-ui-" + "".join(random.choice("0123456789abcdef") for _ in range(6)))
         if user:
@@ -120,6 +123,13 @@ class UIClient:
             rx = d.setdefault("rx", collections.deque(maxlen=8))
             rx.appendleft({"t": time.strftime("%H:%M:%S"), "topic": msg.topic, "text": msg.payload.decode("utf-8")})
             c = j.get("c")
+            if d.get("t") == "i2r-otto" or j.get("t") == "i2r-otto":
+                if c in ("ot", "om", "oc", "err"):
+                    self.otto_seq += 1
+                    self.otto_ev.append((self.otto_seq, mac, j))
+                elif c is None and "a" in j:   # Otto 상태: 지금 동작, 남은 초
+                    d.update({"a": j.get("a"), "left": j.get("left"), "t": "i2r-otto", "online": True,
+                              "state_at": time.time()})
             if c == "lw":
                 d["online"] = bool(j.get("on"))
             elif c == "hello":
@@ -155,7 +165,17 @@ class UIClient:
                     if k in j:
                         d[k] = j[k]
 
-    def send(self, obj):
+    def otto_events(self, mac, since):
+        """MQTT Otto 한 대의 since 번호 뒤 새 답. 시뮬레이터를 다시 켰으면(since가 더 크면) 처음부터."""
+        with self.lock:
+            if since > self.otto_seq:
+                since = 0
+            ev = [j for s, m, j in self.otto_ev if s > since and m == mac]
+            d = self.devices.get(mac, {})
+            return {"s": self.otto_seq, "a": d.get("a") or "", "left": d.get("left"),
+                    "online": bool(d.get("online")), "age": round(time.time() - d.get("seen", time.time()), 1), "ev": ev}
+
+    def send(self, obj, quiet=False):
         text = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
         if len(text) > 512:
             return False
@@ -178,6 +198,8 @@ class UIClient:
                 if d is not None:
                     d.setdefault("bs", {})[obj.get("ts")] = {}
         self.cli.publish(self.topic_in, text, qos=0, retain=False)
+        if quiet:   # pose 는 1초에 10번쯤 와서 기록, 보낸 목록에 넣지 않는다
+            return True
         self.log(None, "ui", text)
         with self.lock:
             self.sent.appendleft({"t": time.strftime("%H:%M:%S"), "topic": self.topic_in,
@@ -284,6 +306,23 @@ def firmware_files():
     names.update(p["file"] for p in m.get("parts", []))
     names.update(k["file"] for k in m.get("kinds", {}).values())
     return {n for n in names if n and "/" not in n and "\\" not in n and ".." not in n}
+
+
+def otto_firmware_files():
+    """firmware/otto/manifest.json에 적힌 파일 이름들 (Otto 시뮬레이터용 프로그램, build_otto_firmware.py가 만든다)."""
+    try:
+        with open(os.path.join(HERE, "firmware", "otto", "manifest.json"), encoding="utf-8") as f:
+            m = json.load(f)
+    except (OSError, ValueError):
+        return set()
+    names = {"manifest.json"}
+    names.update(p["file"] for p in m.get("parts", []))
+    if isinstance(m.get("app"), dict):
+        names.add(m["app"].get("file"))
+    return {n for n in names if n and "/" not in n and "\\" not in n and ".." not in n}
+
+
+MAC_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 
 
 # ---- 실제 Otto(standalone, http://otto.local)로 전달 ----
@@ -397,12 +436,26 @@ def make_handler(sim):
                 s = q.get("s", ["0"])[0]
                 ok, res = real_request(host, "/ev?s=" + quote(s if s.isdigit() else "0"), timeout=2.0)
                 return self._json({"ok": ok, "res": res} if ok else {"ok": False, "error": res}, 200 if ok else 502)
+            elif u.path == "/api/otto/mqev":
+                # MQTT 로 붙은 실제 Otto 의 새 답 (화면이 0.7초마다 부른다): ?m=MAC&s=번호
+                q = parse_qs(u.query)
+                mac = q.get("m", [""])[0].upper()
+                s = q.get("s", ["0"])[0]
+                if not MAC_RE.match(mac) or not sim.get("ui"):
+                    return self._json({"ok": False, "error": "로봇 MAC 이 틀렸습니다"}, 400)
+                return self._json({"ok": True, "res": sim["ui"].otto_events(mac, int(s) if s.isdigit() else 0)})
             elif u.path.startswith("/firmware/"):
                 # 가상보드 프로그램 (브라우저가 USB로 보드에 쓴다). firmware/ 안의 정해진 파일만 준다
+                # Otto 시뮬레이터용 프로그램은 firmware/otto/ 안에 있다
                 name = u.path[len("/firmware/"):]
-                if name not in firmware_files():
+                sub = ""
+                if name.startswith("otto/"):
+                    sub, name = "otto", name[len("otto/"):]
+                    if name not in otto_firmware_files():
+                        return self._json({"error": "not found"}, 404)
+                elif name not in firmware_files():
                     return self._json({"error": "not found"}, 404)
-                with open(os.path.join(HERE, "firmware", name), "rb") as f:
+                with open(os.path.join(HERE, "firmware", sub, name), "rb") as f:
                     body = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8" if name.endswith(".json")
@@ -448,6 +501,16 @@ def make_handler(sim):
                     return self._json({"error": "bad request"}, 400)
                 ok = sim["ui"].send(j)
                 return self._json({"ok": ok})
+            if u.path == "/api/otto/mqtt":
+                # MQTT 로 붙은 실제 Otto 에 명령 하나: {"m":"AA:BB:..","cmd":{...}}. 시뮬레이터의 MQTT 접속으로 in 토픽에 보낸다
+                mac, cmd = str(j.get("m") or "").upper(), j.get("cmd")
+                if not MAC_RE.match(mac) or not sim.get("ui"):
+                    return self._json({"ok": False, "error": "로봇 MAC 이 틀렸습니다"}, 400)
+                if not isinstance(cmd, dict) or cmd.get("c") not in ("ot", "om", "oc"):
+                    return self._json({"ok": False, "error": "이 화면은 ot(동작), om(내 동작), oc(보정) 명령만 보냅니다"}, 400)
+                cmd = {**cmd, "m": mac}
+                ok = sim["ui"].send(cmd, quiet=cmd.get("a") == "pose")
+                return self._json({"ok": ok} if ok else {"ok": False, "error": "명령이 512바이트를 넘습니다"})
             if u.path == "/api/otto/real":
                 # 실제 로봇(standalone)에 명령 하나를 보낸다: {"host":"otto.local","cmd":{...}}
                 host, cmd = j.get("host"), j.get("cmd")

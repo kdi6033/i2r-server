@@ -163,7 +163,8 @@ standalone이나 local을 쓰는 사용자(보드, `standalone/my_sketches/`, `l
 | `protocol.md` | i2r 통신 프로토콜 원본 (9장) |
 | `sim/test_protocol.py` | 프로토콜 규칙 시험 |
 | `sim/web/index.html` | 제어 화면 |
-| `sim/web/otto.html`, `sim/web/otto/` | Otto 3D 화면, 동작 표(`motions.json`), 명령 검사(`interpreter.js`). 펌웨어 동작이 바뀌면 `motions.json`도 맞춤 |
+| `sim/web/otto.html`, `sim/web/otto/` | Otto 3D 화면, 동작 표(`motions.json`), 명령 검사(`interpreter.js`). 펌웨어 동작이 바뀌면 `motions.json`도 맞춤. **standalone Otto 안에도 같은 화면이 들어감**(`/sim`): 고친 뒤 `python sim/build_otto_page.py`로 `standalone/i2r-otto/sim_page.h`를 다시 만들고 펌웨어를 다시 컴파일 |
+| `sim/otto-firmware/otto-sim/`, `sim/firmware/otto/` | 시뮬레이터용 Otto 펌웨어(MQTT, `ot`/`pose`/`om`/`oc`만)와 그 bin. 화면의 [USB로 로봇에 프로그램 쓰기]가 씀. 다시 만들기 `python sim/firmware/build_otto_firmware.py` |
 | `sim/start-sim.bat` | Windows에서 두 번 눌러 켜기 |
 | `sim/setup-board.ps1` | 실제 보드에 Wi-Fi(PC에 저장된 것 또는 입력 창)와 시뮬레이터의 서버, 그룹을 USB로 자동 설정 (4.1장 8번) |
 | `sim/README.md` | 옵션과 메시지 형식 |
@@ -187,13 +188,13 @@ standalone이나 local을 쓰는 사용자(보드, `standalone/my_sketches/`, `l
 
 i2r PLC(i2r-02/03/04)가 웹서버가 되어 같은 공유기의 휴대폰, PC에서 `http://i2r.local`로 제어하는 펌웨어입니다. 사람이 읽는 설명은 [standalone/README.md](standalone/README.md), Claude 작업 순서와 코드 지도는 [standalone/CLAUDE.md](standalone/CLAUDE.md)입니다.
 
-**Otto 로봇**은 `standalone/i2r-otto/`입니다 (`http://otto.local`, 걷기·굴리기·미끄러짐, 댄스, 순찰, AI 대화, 라디오, 말하기, 받아쓰기, 시계, 책읽기, 예약, 내 음악, 조명, 데모, 로봇 맞추기). 설명, 웹 API, 보드 설정(ESP32-S3 16MB, Partition Custom, OPI PSRAM, 업로드 115200)은 [standalone/i2r-otto/README.md](standalone/i2r-otto/README.md)를 따릅니다. 올리기 전에 로봇을 바닥에 놓고 배터리를 켰는지 묻습니다.
+**Otto 로봇**은 `standalone/i2r-otto/`입니다 (`http://otto.local`, 시뮬레이터 `/sim`(3D 미리보기, 동작 만들기), 걷기·굴리기·미끄러짐, 댄스, 순찰, AI 대화, 라디오, 말하기, 받아쓰기, 시계, 책읽기, 예약, 내 음악, 조명, 데모, 로봇 맞추기). 설명, 웹 API, 보드 설정(ESP32-S3 16MB, Partition Custom, OPI PSRAM, 업로드 115200)은 [standalone/i2r-otto/README.md](standalone/i2r-otto/README.md)를 따릅니다. 올리기 전에 로봇을 바닥에 놓고 배터리를 켰는지 묻습니다.
 
 i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고, 폴더 이름이 곧 그룹 이름입니다. 각 그룹 안에서 보드마다 폴더를 나눕니다 (`standalone/i2r-02/`, `i2r-03/`, `i2r-04/`. 소스는 `#define I2R_BOARD` 한 줄만 다름).
 
 | 그룹 | 폴더 | 구성 | 상태 |
 |---|---|---|---|
-| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ PLC `standalone-0.1.3`, Otto `standalone-0.1.16` |
+| ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ PLC `standalone-0.1.3`, Otto `standalone-0.1.17` |
 | ② 현장 서버 | `local/` | 같은 Wi-Fi의 보드 10대쯤 + i2r-05(MQTT 브로커, 홈페이지 `http://i2r-hub.local`). 밖에서는 접속 안 함 | ✅ 허브 `local-0.1.4`, i2r-02/03/04 `local-0.1.3` |
 | ③ 내 아마존 서버 | `aws/` | 아마존(EC2)에 MQTT, MongoDB, React 홈페이지를 "구축해 줘" 한마디로 설치. 어디서나 여러 대, 홈페이지를 마음대로 바꿈 | 만드는 중 |
 | ④ i2r 서버 이용 | (이 저장소 밖) | [i2r.link](https://i2r.link). Wi-Fi만 넣으면 PLC와 Otto가 MQTT로 연동. 서버 설치 없음 | ✅ |

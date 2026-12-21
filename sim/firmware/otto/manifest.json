@@ -1,0 +1,32 @@
+{
+  "sketch": "otto-sim",
+  "version": "otto-sim-0.1.0",
+  "built": "2026-12-18",
+  "chip": "ESP32-S3",
+  "fqbn": "esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=custom,PSRAM=opi",
+  "esp32_core": "3.3.13",
+  "OttoI2R": "1.1.1",
+  "I2R_IoT": "0.3.0",
+  "parts": [
+    {
+      "file": "bootloader.bin",
+      "addr": 0,
+      "sha256": "f3a3b23b66f05a3ed40028db71203beb9aab9d85d72ba9190fd241b888af64ba"
+    },
+    {
+      "file": "partitions.bin",
+      "addr": 32768,
+      "sha256": "7fea6593b08462887d427d73bca65b66ea5bd7ad21a6694a64828630b61b191f"
+    },
+    {
+      "file": "boot_app0.bin",
+      "addr": 57344,
+      "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0"
+    }
+  ],
+  "app": {
+    "file": "otto-sim.bin",
+    "addr": 65536,
+    "sha256": "55f572b8cf36dceb70c0863eb24e2865ca942f33cd280135738fd4bf514176e7"
+  }
+}
