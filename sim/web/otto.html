@@ -848,6 +848,11 @@ for (const [code, act] of actList) {
   b.dataset.code = code;
   acts.appendChild(b);
 }
+// 로봇 안에서 열렸으면 그 로봇이 못 하는 동작(/info 의 no, 예: 예제 otto_web_sim 은 순찰 pt)은 목록에서 숨긴다
+if (ON_ROBOT) fetch("/info", { cache: "no-store" }).then((r) => r.json()).then((j) => {
+  const no = Array.isArray(j.no) ? j.no : [];
+  for (const b of acts.children) if (no.includes(b.dataset.code)) b.classList.add("hide");
+}).catch(() => { /* 못 받으면 모두 보인다 */ });
 for (const id of ["inDu", "inSp"]) $(id).addEventListener("change", () => {
   try {
     const j = JSON.parse($("json").value);
