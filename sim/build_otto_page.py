@@ -7,6 +7,8 @@ otto.html 은 /sim 으로 열리면 로봇 안에서 열린 것으로 알고 로
 쓰는 법 (원본을 고친 뒤 다시 만들고 펌웨어를 다시 컴파일한다):
     python sim/build_otto_page.py [출력 파일]
 출력 파일을 주지 않으면 standalone/i2r-otto/sim_page.h 에 쓴다.
+같은 화면이 Otto 키트 예제(kdi6033/otto 의 examples/otto_web_sim)에도 들어 있다. 화면을 고치면 그것도 만든다:
+    python sim/build_otto_page.py ../otto/examples/otto_web_sim/sim_page.h
 """
 import gzip
 import hashlib

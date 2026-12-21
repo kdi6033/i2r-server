@@ -163,7 +163,7 @@ standalone이나 local을 쓰는 사용자(보드, `standalone/my_sketches/`, `l
 | `protocol.md` | i2r 통신 프로토콜 원본 (9장) |
 | `sim/test_protocol.py` | 프로토콜 규칙 시험 |
 | `sim/web/index.html` | 제어 화면 |
-| `sim/web/otto.html`, `sim/web/otto/` | Otto 3D 화면, 동작 표(`motions.json`), 명령 검사(`interpreter.js`). 펌웨어 동작이 바뀌면 `motions.json`도 맞춤. **standalone Otto 안에도 같은 화면이 들어감**(`/sim`): 고친 뒤 `python sim/build_otto_page.py`로 `standalone/i2r-otto/sim_page.h`를 다시 만들고 펌웨어를 다시 컴파일 |
+| `sim/web/otto.html`, `sim/web/otto/` | Otto 3D 화면, 동작 표(`motions.json`), 명령 검사(`interpreter.js`). 펌웨어 동작이 바뀌면 `motions.json`도 맞춤. **standalone Otto 안에도 같은 화면이 들어감**(`/sim`): 고친 뒤 `python sim/build_otto_page.py`로 `standalone/i2r-otto/sim_page.h`를 다시 만들고 펌웨어를 다시 컴파일. Otto 키트 예제 `otto/examples/otto_web_sim/sim_page.h`도 같은 화면이라 함께 만듦 |
 | `sim/otto-firmware/otto-sim/`, `sim/firmware/otto/` | 시뮬레이터용 Otto 펌웨어(MQTT, `ot`/`pose`/`om`/`oc`만)와 그 bin. 화면의 [USB로 로봇에 프로그램 쓰기]가 씀. 다시 만들기 `python sim/firmware/build_otto_firmware.py` |
 | `sim/start-sim.bat` | Windows에서 두 번 눌러 켜기 |
 | `sim/setup-board.ps1` | 실제 보드에 Wi-Fi(PC에 저장된 것 또는 입력 창)와 시뮬레이터의 서버, 그룹을 USB로 자동 설정 (4.1장 8번) |
