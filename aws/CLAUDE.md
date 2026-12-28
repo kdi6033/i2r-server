@@ -88,7 +88,7 @@ ssh -i <pem> ubuntu@<IP> 'sudo setsid nohup bash /tmp/i2r-pkg/install/install.sh
 powershell -NoProfile -ExecutionPolicy Bypass -File i2r-server/aws/install/connect-board.ps1 [-Port COM3] [-Board i2r-03]
 ```
 - 하는 일: CH340 포트 찾기 → 배포용 bin(`kdi6033/download`의 `i2r_server/aws/<보드>.ino.merged.bin`, 없으면 관리자 PC 빌드 폴더) → esptool `write_flash 0x0`(921600, 안 되면 460800) → `sim/setup-board.ps1 -EnvFile aws/my_server/server.env` → `check-server.py --board`로 `gs` 답 확인(`보드|MAC|종류 버전 시각`).
-- 끝 코드: 0 성공 / 20 server.env 없음 / 21 포트 없음 / 22 bin 없음 / 23 esptool 없음 / 24 쓰기 실패 / 25 Wi-Fi·서버 설정 실패 / 26 서버에서 답 없음. 이미 펌웨어를 올렸으면 `-SkipFlash`.
+- 끝 코드: 0 성공 / 20 server.env 없음 / 21 포트 없음 / 22 bin 없음 / 23 esptool 없음 / 24 쓰기 실패 / 25 Wi-Fi·서버 설정 실패 / 26 서버에서 답 없음(90초까지 기다림). 보드가 설정을 못 받으면 같은 설정을 두 번 더 보내고(Wi-Fi는 다시 묻지 않음), MQTT 접속이 늦으면(setup-board 끝 코드 4) 서버 확인으로 넘어가 기다립니다. 이미 펌웨어를 올렸으면 `-SkipFlash`.
 
 아래는 스크립트가 하는 일을 단계로 적은 것입니다 (손으로 할 때, 문제를 찾을 때).
 `server.env`가 없으면 서버를 아직 만들지 않은 것입니다. "AWS 서버를 먼저 만들까요, 시뮬레이터용으로 올릴까요?"라고 묻습니다 (시뮬레이터는 i2r-server CLAUDE.md 4.1장).

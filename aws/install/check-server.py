@@ -102,12 +102,12 @@ def board_check():
             d = json.loads(m.payload)
         except Exception:
             return
-        if d.get("c") == "gs":
+        if d.get("c") == "gs" and d.get("time"):   # 켜질 때 보내는 짧은 gs(시각 없음)는 건너뛰고 질문에 대한 답만
             answers[d.get("m", "?")] = d
     c.on_connect = lambda cl, u, f, r, p=None: cl.subscribe(f"i2r/{GROUP}/out")
     c.on_message = on_msg
     c.connect(IP, PORT, 10); c.loop_start(); time.sleep(2)
-    for _ in range(3):  # 보드가 막 다시 켜지는 중일 수 있어 몇 번 묻는다
+    for _ in range(18):  # 보드가 막 다시 켜지는 중이거나 MQTT 접속을 다시 시도하는 중일 수 있어 90초까지 묻는다
         c.publish(f"i2r/{GROUP}/in", json.dumps({"c": "gs"}))
         time.sleep(5)
         if answers:

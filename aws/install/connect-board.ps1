@@ -75,15 +75,16 @@ if (-not $SkipFlash) {
     Write-Host ($out -split "`n" | Select-Object -Last 5 | Out-String)
     Write-Host "쓰지 못했습니다. 시리얼 모니터(Arduino IDE, 웹)를 닫고 다시 하세요."; exit 24
   }
-  Write-Host "   쓰기, 검증 끝"
-  Start-Sleep -Seconds 3
+  Write-Host "   쓰기, 검증 끝. 보드가 처음 켜지기를 기다립니다 (10초)"
+  Start-Sleep -Seconds 10   # 새로 쓴 뒤 첫 부팅은 저장 공간을 만드느라 오래 걸려, 바로 보내면 설정을 못 받음
 }
 
 # ---------- 5. Wi-Fi + 서버 계정 ----------
 Say "5. Wi-Fi 와 내 서버 계정 넣기 (입력 창이 뜨면 공유기 이름과 비밀번호)"
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo "sim\setup-board.ps1") -Port $Port -EnvFile $envFile
 $sb = $LASTEXITCODE
-if ($sb -ne 0) { Write-Host "Wi-Fi·계정 넣기 끝 코드 $sb (2 취소, 3 Wi-Fi 연결 안 됨: 비밀번호·2.4GHz 확인 뒤 다시)"; exit 25 }
+if ($sb -eq 4) { Write-Host "   Wi-Fi는 연결됨. MQTT 접속은 보드가 다시 시도하는 중이라 서버에서 기다려 봅니다" }
+elseif ($sb -ne 0) { Write-Host "Wi-Fi·계정 넣기 끝 코드 $sb (2 취소, 3 Wi-Fi 연결 안 됨: 비밀번호·2.4GHz 확인 뒤 다시)"; exit 25 }
 
 # ---------- 6. 서버에서 확인 ----------
 Say "6. 내 서버에서 보드 확인"

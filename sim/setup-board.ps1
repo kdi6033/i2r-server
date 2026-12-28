@@ -186,12 +186,15 @@ try {
   Start-Sleep -Milliseconds 500
   $null = $p.ReadExisting()
   $p.WriteLine($line)
-  $line = $null
-  Write-Host "설정을 보냈습니다. 보드가 다시 시작하는 것을 25초까지 지켜봅니다..."
-  $end = (Get-Date).AddSeconds(25); $buf = ""
+  Write-Host "설정을 보냈습니다. 보드가 다시 시작하는 것을 30초까지 지켜봅니다..."
+  $start = Get-Date; $end = $start.AddSeconds(30); $buf = ""
   $okSeen = $false; $wifiOk = $false; $mqttOk = $false
+  $resend = @(5, 12); $ri = 0   # 보드가 막 켜지는 중이면 못 받으므로, 답이 없으면 같은 설정을 다시 보냄 (Wi-Fi는 다시 묻지 않음)
   while ((Get-Date) -lt $end) {
     $buf += $p.ReadExisting()
+    if (-not $okSeen -and $ri -lt $resend.Count -and ((Get-Date) - $start).TotalSeconds -ge $resend[$ri]) {
+      $ri++; $p.WriteLine($line); Write-Host "보드 답이 없어 설정을 다시 보냈습니다 ($ri)"
+    }
     if (-not $okSeen -and $buf -match '"c"\s*:\s*"si"\s*,\s*"ok"\s*:\s*false') { break }
     if ($buf -match '"c"\s*:\s*"si"\s*,\s*"ok"\s*:\s*true') { $okSeen = $true }
     if ($buf -match 'Wi-Fi 연결됨|Connected to Wi-Fi') { $wifiOk = $true }   # 뒤쪽은 ③ aws(i2r.link 기반) 펌웨어
@@ -199,6 +202,7 @@ try {
     if ($okSeen -and $wifiOk -and ($mqttOk -or $NoMqtt)) { Start-Sleep -Milliseconds 500; $buf += $p.ReadExisting(); break }
     Start-Sleep -Milliseconds 200
   }
+  $line = $null
   Write-Host "---- 보드 출력 ----"
   foreach ($l in ($buf -split "`r?`n")) {
     if ($l -match '^\[I2R|^\{|^====|MAC|그룹|서버') { Write-Host (Hide-Secret $l) }
