@@ -244,7 +244,7 @@ void loop()  { iot.update(); }   // plc → rules → 시간 → 통신 순서�
 | **3** | **AWS 한 문장 설치** | |
 | 3-1 | `aws/README.md`, `aws/CLAUDE.md`, `aws/video-checklist.md` | ✅ 2026-12-28 (초안) |
 | 3-2 | 펌웨어 확인: local 펌웨어의 `mqttUser`/`mqttPass`, 블루투스 긴 `si` | |
-| 3-3 | 설치 스크립트: 접속 → 스왑, 시간대 → Mosquitto(계정, ACL) → MongoDB → Nginx, 인증서, 자동 갱신 → 웹 → 백업, 보안 업데이트 → 점검 | |
+| 3-3 | 설치 스크립트: 접속 → 스왑, 시간대 → Mosquitto(계정, ACL) → MongoDB → Nginx, 인증서, 자동 갱신 → 웹 → 백업, 보안 업데이트 → 점검 | ✅ 2026-12-28 `aws/install/install.sh`, 웹 빼고. 시험 서버(버지니아 t3.small)에서 점검 모두 통과 |
 | 3-4 | 웹(앱 + 백엔드): 시뮬레이터 화면에서 시작, 여러 보드, MongoDB 기록, [보드 추가], PWA | |
 | 3-5 | 보드 `si` 자동 설정 (`setup-board.ps1`에 `server.env` 읽기), 시뮬레이터 `server.env` 옵션 | |
 | 3-6 | 이 저장소 CLAUDE.md에 "AWS 서버 구축해 줘 → `aws/CLAUDE.md`" | |

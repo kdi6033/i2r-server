@@ -29,7 +29,16 @@
 
 ## 2. 서버 설치
 
-설치 스크립트를 서버에 올려 **서버 안에서 백그라운드로** 실행합니다 (SSH가 끊겨도 이어지게). 다시 실행해도 안전해야 합니다.
+설치 스크립트 [install/install.sh](install/install.sh)를 서버에 올려 **서버 안에서 백그라운드로** 실행합니다 (SSH가 끊겨도 이어지게). 다시 실행해도 안전합니다 (계정은 처음 한 번만 만듦). 약 3~4분 걸립니다.
+
+```
+# 1) 올리기 (CR을 빼고, 문법 확인)
+tr -d '\r' < aws/install/install.sh | ssh -i <pem> ubuntu@<IP> 'cat > /tmp/i2r-install.sh; bash -n /tmp/i2r-install.sh'
+# 2) 실행은 따로 (올리기와 한 줄에 & 로 묶으면 파일이 비어 버림)
+ssh -i <pem> ubuntu@<IP> 'sudo setsid nohup bash /tmp/i2r-install.sh <IP> >/dev/null 2>&1 < /dev/null & disown'
+```
+- 진행: `/var/log/i2r-install.log`의 `====` 줄. 끝나면 `I2R_INSTALL_DONE`, 점검 결과는 `결과|항목|결과` 줄입니다. 진행을 볼 때 `pgrep -f i2r-install`은 확인 명령 자신이 잡히니 쓰지 않습니다.
+- 로그에는 비밀 값이 찍히지 않습니다.
 
 | 순서 | 내용 |
 |---|---|
@@ -37,13 +46,15 @@
 | 2 | Mosquitto: 익명 끔, 무작위 아이디(`i2r-xxxx`)·비밀번호(20자)·그룹, ACL `i2r/{그룹}/#`, 1883 |
 | 3 | MongoDB: 127.0.0.1만, 캐시 제한 |
 | 4 | Nginx + certbot(snap): IP 인증서 `--ip-address <IP> --preferred-profile shortlived`, deploy hook으로 Nginx 다시 읽기, `certbot renew --dry-run` 통과 확인 |
-| 5 | 웹(앱 + 백엔드): 미리 빌드한 파일, 백엔드는 systemd 서비스, 접속키 생성 |
+| 5 | 웹(앱 + 백엔드): 미리 빌드한 파일, 백엔드는 systemd 서비스, 접속키 생성. **아직 없음**: 지금은 임시 페이지(`/var/www/i2r/index.html`)와 `status.json`만 |
 | 6 | 하루 한 번 MongoDB 백업, 매일 점검(인증서 남은 기간, IP, 디스크), unattended-upgrades (재시작 새벽 4시) |
 | 7 | 점검: MQTT 로그인(맞는 계정 통과, 익명 거절), `https://<IP>` 응답, DB 저장, 타이머 켜짐 |
 
 ## 3. 계정 보관과 마무리
 
-1. 서버의 계정 파일을 사용자 PC `aws/my_server/server.env`로 가져옵니다 (`SERVER`, `MQTT_USER`, `MQTT_PASS`, `GROUP`, `ACCESS_KEY`). 화면에 찍지 않습니다.
+1. 서버의 계정 파일을 사용자 PC `aws/my_server/server.env`로 가져옵니다 (`SERVER`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASS`, `GROUP`, `ACCESS_KEY`). 화면에 찍지 않습니다.
+   `ssh -i <pem> ubuntu@<IP> 'sudo cat /etc/i2r/server.env' > aws/my_server/server.env` 뒤에 항목 이름만 확인합니다.
+   바깥에서 확인: `https://<IP>/`가 200(인증서 검증 포함), 익명 MQTT는 `Not authorized`, 계정으로는 자기 그룹 토픽 주고받기.
 2. 사용자에게 알립니다.
    - "서버 설치가 끝났습니다."
    - 휴대폰에서 열 설치 링크, [앱 설치] 방법 (안드로이드 크롬 [설치], 아이폰 사파리 [홈 화면에 추가])
