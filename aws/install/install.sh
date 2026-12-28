@@ -299,7 +299,7 @@ if mongosh --quiet --eval 'db.runCommand({ping:1}).ok' 2>/dev/null | grep -q 1; 
 if [ -f /etc/letsencrypt/live/i2r-ip/fullchain.pem ]; then
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "https://$IP/" || echo 000)
   [ "$code" = 200 ] && ok "HTTPS (인증서 확인 포함)" "통과" || ok "HTTPS (인증서 확인 포함)" "실패($code)"
-  if certbot renew --dry-run --cert-name i2r-ip -q; then ok "인증서 갱신 시험" "통과"; else ok "인증서 갱신 시험" "실패"; fi
+  if certbot renew --dry-run --no-random-sleep-on-renew --cert-name i2r-ip -q; then ok "인증서 갱신 시험" "통과"; else ok "인증서 갱신 시험" "실패"; fi
 else
   ok "HTTPS" "실패(인증서 없음)"
 fi

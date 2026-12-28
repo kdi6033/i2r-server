@@ -6,7 +6,8 @@
 사용자는 초보일 수 있습니다. 한국어로, 짧게, 다음에 무엇을 하면 되는지 알려 줍니다.
 
 사용자는 보통 이렇게 말합니다.
-- "AWS 서버 구축해 줘. IP는 …, 키는 …에 있어" → 1~3장
+- "AWS 서버 구축해 줘. IP는 …, 키는 …에 있어" → 1~3장을 `install/setup-server.ps1` 한 번으로 (서버, 앱, 백엔드, 계정 보관, 바깥 점검, 앱 링크까지). 보드가 꽂혀 있으면 이어서 4장 `install/connect-board.ps1`
+  - IP나 .pem 위치를 말하지 않았으면 그 둘만 묻습니다 (영상을 아직 안 봤으면 `video-checklist.md`).
 - "보드 연결했어" / "보드 꽂았어" / "연결했어 프로그램 다운로드 해 줘" / "보드 추가해 줘" → 4장. `aws/my_server/server.env`가 있으면 이렇게만 말해도 4장입니다. 말 자체가 동의이므로 따로 묻지 않고 진행합니다 (릴레이 안전만 묻기).
 - "서버 점검해 줘" → 5장
 - "이런 화면 만들어 줘" → 6장
@@ -31,15 +32,27 @@
 
 ## 2. 서버 설치
 
-설치 꾸러미(설치 스크립트 [install/install.sh](install/install.sh), 백엔드 [backend/](backend/), 앱 [web/](web/))를 서버의 `/tmp/i2r-pkg`에 올려 **서버 안에서 백그라운드로** 실행합니다 (SSH가 끊겨도 이어지게). 다시 실행해도 안전합니다 (계정은 처음 한 번만 만듦). 약 3~4분 걸립니다.
+**한 번에 하기 (기본)**: 1~3장 전체를 스크립트 하나가 합니다. 4~6분 걸리니 timeout을 넉넉히(1200000) 주거나 백그라운드로 돌립니다.
 
 ```
-# 1) 올리기 (aws 폴더에서. CR을 빼고, 문법 확인)
-tar -cf - install/install.sh backend/i2r_backend.py web | ssh -i <pem> ubuntu@<IP> 'rm -rf /tmp/i2r-pkg && mkdir -p /tmp/i2r-pkg && tar -C /tmp/i2r-pkg -xf - && sed -i "s/\r$//" /tmp/i2r-pkg/install/install.sh && bash -n /tmp/i2r-pkg/install/install.sh'
-# 2) 실행은 따로 (올리기와 한 줄에 & 로 묶으면 파일이 비어 버림)
+powershell -NoProfile -ExecutionPolicy Bypass -File i2r-server/aws/install/setup-server.ps1 -Ip <IP> -Pem "<pem 위치>"
+```
+- 하는 일: .pem 권한(icacls) → SSH, Ubuntu 24.04·메모리 확인 → 꾸러미(`install/install.sh`, `install/status.sh`, `backend/`, `web/`)를 Windows tar로 묶어 scp로 `/tmp/i2r-pkg`에 올림 → CR 빼기, 문법 검사(`status.sh prep`) → 서버 안에서 백그라운드 설치 → 10초마다 `====` 단계 표시(최대 15분) → `결과|` 줄 → `server.env`를 `aws/my_server/`로 가져옴 → 바깥 점검(`install/check-server.py`: HTTPS 인증서 검증, 앱 401/200, 익명 MQTT 거절, 계정 주고받기) → `aws/my_server/app-link.txt` 만들고 PC 브라우저로 엶 (`-NoBrowser`면 안 엶).
+- 끝 코드: 0 성공 / 10 .pem 없음 / 11 SSH 안 됨 / 12 Ubuntu 24.04 아님 / 13 꾸러미 올리기 실패 / 14 설치 실패·시간 초과(로그 끝을 봄) / 15 바깥 점검 실패.
+- 출력에는 비밀 값이 없습니다. 끝 코드와 `통과|`/`실패|` 줄만 사용자에게 표로 알립니다.
+- Git Bash의 `tar`는 `C:`를 원격 주소로 읽으므로 스크립트는 `C:\Windows\System32\tar.exe`를 씁니다.
+
+손으로 할 때(스크립트가 안 될 때)의 순서는 아래와 같습니다. 다시 실행해도 안전합니다 (계정은 처음 한 번만 만듦).
+
+```
+# 1) 올리기 (aws 폴더에서)
+tar -cf pkg.tar install/install.sh install/status.sh backend/i2r_backend.py web
+scp -i <pem> pkg.tar ubuntu@<IP>:/tmp/i2r-pkg.tar
+ssh -i <pem> ubuntu@<IP> 'rm -rf /tmp/i2r-pkg && mkdir -p /tmp/i2r-pkg && tar -C /tmp/i2r-pkg -xf /tmp/i2r-pkg.tar && bash /tmp/i2r-pkg/install/status.sh prep'
+# 2) 실행은 따로 (SSH가 끊겨도 이어지게)
 ssh -i <pem> ubuntu@<IP> 'sudo setsid nohup bash /tmp/i2r-pkg/install/install.sh <IP> >/dev/null 2>&1 < /dev/null & disown'
 ```
-- 진행: `/var/log/i2r-install.log`의 `====` 줄. 끝나면 `I2R_INSTALL_DONE`, 점검 결과는 `결과|항목|결과` 줄입니다. 진행을 볼 때 `pgrep -f i2r-install`은 확인 명령 자신이 잡히니 쓰지 않습니다.
+- 진행: `bash /tmp/i2r-pkg/install/status.sh step`(지금 단계), `done`(끝났으면 1), `result`(점검 결과 `결과|항목|결과` 줄). 로그는 `/var/log/i2r-install.log`. `pgrep -f i2r-install`은 확인 명령 자신이 잡히니 쓰지 않습니다.
 - 로그에는 비밀 값이 찍히지 않습니다.
 
 | 순서 | 내용 |
@@ -68,6 +81,16 @@ ssh -i <pem> ubuntu@<IP> 'sudo setsid nohup bash /tmp/i2r-pkg/install/install.sh
 ## 4. 보드 연결 ("보드 연결했어", "보드 추가해 줘")
 
 사용자는 보드를 USB로 꽂고 한마디만 합니다. 나머지(펌웨어, Wi-Fi, 서버 계정, 등록 확인)는 모두 Claude가 합니다.
+
+**한 번에 하기 (기본)**: 릴레이 안전을 묻고 "보드에 있던 프로그램은 지워집니다"를 알린 뒤 실행합니다. Wi-Fi 입력 창이 뜰 수 있으니 timeout을 넉넉히(600000) 줍니다.
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File i2r-server/aws/install/connect-board.ps1 [-Port COM3] [-Board i2r-03]
+```
+- 하는 일: CH340 포트 찾기 → 배포용 bin(`kdi6033/download`의 `i2r_server/aws/<보드>.ino.merged.bin`, 없으면 관리자 PC 빌드 폴더) → esptool `write_flash 0x0`(921600, 안 되면 460800) → `sim/setup-board.ps1 -EnvFile aws/my_server/server.env` → `check-server.py --board`로 `gs` 답 확인(`보드|MAC|종류 버전 시각`).
+- 끝 코드: 0 성공 / 20 server.env 없음 / 21 포트 없음 / 22 bin 없음 / 23 esptool 없음 / 24 쓰기 실패 / 25 Wi-Fi·서버 설정 실패 / 26 서버에서 답 없음. 이미 펌웨어를 올렸으면 `-SkipFlash`.
+
+아래는 스크립트가 하는 일을 단계로 적은 것입니다 (손으로 할 때, 문제를 찾을 때).
 `server.env`가 없으면 서버를 아직 만들지 않은 것입니다. "AWS 서버를 먼저 만들까요, 시뮬레이터용으로 올릴까요?"라고 묻습니다 (시뮬레이터는 i2r-server CLAUDE.md 4.1장).
 
 1. 포트와 보드 종류를 찾습니다 (i2r-server CLAUDE.md 4.1장 1~3번과 같음).
