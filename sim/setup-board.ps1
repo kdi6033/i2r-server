@@ -1,6 +1,7 @@
 ﻿# i2r 실제 보드(I2R_IoT 02_PLC_Simulator 등)에 Wi-Fi와 MQTT 설정(si)을 USB로 자동으로 넣는 스크립트
 # Claude Code가 "연결했어 프로그램 다운로드 해줘"에서 업로드 뒤에 실행한다. 사람이 직접 실행해도 된다.
 #   powershell -ExecutionPolicy Bypass -File setup-board.ps1 [-Port COM3] [-AskWifi]
+#   내 아마존 서버(③ aws): -EnvFile aws/my_server/server.env  (서버, 포트, 아이디, 비밀번호, 그룹을 그 파일에서 읽음)
 #
 # - MQTT: 켜져 있는 시뮬레이터(http://localhost:8000~8003)의 서버, 포트, 그룹을 그대로 넣는다.
 #         그래서 보드가 시뮬레이터 화면에 바로 나타난다. 시뮬레이터가 없으면 test.mosquitto.org, 그룹은 MAC.
@@ -15,7 +16,8 @@ param(
   [int]$MqttPort = 0,
   [string]$Group = "",        # 직접 정하기. 비우면 시뮬레이터 그룹 (시뮬레이터가 없으면 MAC)
   [switch]$AskWifi,           # PC Wi-Fi를 쓰지 않고 입력 창으로 받기
-  [switch]$NoMqtt             # MQTT 없이 Wi-Fi만
+  [switch]$NoMqtt,            # MQTT 없이 Wi-Fi만
+  [string]$EnvFile = ""       # ③ aws server.env (SERVER, MQTT_PORT, MQTT_USER, MQTT_PASS, GROUP)
 )
 $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
@@ -31,6 +33,17 @@ if ($Port -eq "") {
 Write-Host "보드 포트: $Port"
 
 # ---------- 2. MQTT 서버와 그룹 ----------
+$mqttUser = ""; $mqttPass = ""
+if ($EnvFile -ne "") {
+  if (-not (Test-Path $EnvFile)) { Write-Host "$EnvFile 이 없습니다."; exit 1 }
+  $envv = @{}
+  foreach ($l in Get-Content $EnvFile) { if ($l -match '^\s*([A-Z_]+)\s*=\s*(.*?)\s*$') { $envv[$Matches[1]] = $Matches[2].Trim('"') } }
+  foreach ($k in 'SERVER','MQTT_USER','MQTT_PASS','GROUP') { if (-not $envv[$k]) { Write-Host "$EnvFile 에 $k 가 없습니다."; exit 1 } }
+  $Broker = $envv.SERVER; $Group = $envv.GROUP
+  $MqttPort = if ($envv.MQTT_PORT) { [int]$envv.MQTT_PORT } else { 1883 }
+  $mqttUser = $envv.MQTT_USER; $mqttPass = $envv.MQTT_PASS; $envv = $null
+  Write-Host "MQTT: 내 서버 $Broker`:$MqttPort, 아이디 $mqttUser, 그룹 $Group (비밀번호는 보내기만 함)"
+}
 $simInfo = $null
 if (-not $NoMqtt -and $Broker -eq "") {
   $urls = @()
@@ -148,6 +161,8 @@ if (-not $NoMqtt) {
   $cfg.mqttBroker = $Broker
   $cfg.mqttPort = $MqttPort
   if ($Group -ne "") { $cfg.g = $Group }
+  if ($mqttUser -ne "") { $cfg.mqttUser = $mqttUser; $cfg.mqttPass = $mqttPass }
+  if ($EnvFile -ne "") { $cfg.e = $Group }   # ③ aws 펌웨어(i2r.link 기반)는 그룹을 e 칸에서 읽음
 }
 $line = $cfg | ConvertTo-Json -Compress
 $secret = $wifi.pw
@@ -156,6 +171,7 @@ $cfg = $null; $wifi = $null; $pc = $null
 function Hide-Secret([string]$s) {
   $s = $s -replace '"(password|mqttPass)"\s*:\s*"[^"]*"', '"$1":"***"'
   if ($secret) { $s = $s.Replace($secret, "***") }
+  if ($mqttPass) { $s = $s.Replace($mqttPass, "***") }
   return $s
 }
 
@@ -178,8 +194,8 @@ try {
     $buf += $p.ReadExisting()
     if (-not $okSeen -and $buf -match '"c"\s*:\s*"si"\s*,\s*"ok"\s*:\s*false') { break }
     if ($buf -match '"c"\s*:\s*"si"\s*,\s*"ok"\s*:\s*true') { $okSeen = $true }
-    if ($buf -match 'Wi-Fi 연결됨') { $wifiOk = $true }
-    if ($buf -match 'MQTT 접속됨') { $mqttOk = $true }
+    if ($buf -match 'Wi-Fi 연결됨|Connected to Wi-Fi') { $wifiOk = $true }   # 뒤쪽은 ③ aws(i2r.link 기반) 펌웨어
+    if ($buf -match 'MQTT 접속됨|MQTT connected') { $mqttOk = $true }
     if ($okSeen -and $wifiOk -and ($mqttOk -or $NoMqtt)) { Start-Sleep -Milliseconds 500; $buf += $p.ReadExisting(); break }
     Start-Sleep -Milliseconds 200
   }
