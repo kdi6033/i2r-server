@@ -71,6 +71,45 @@ Claude가 알려 준 링크를 휴대폰에서 열고:
 | "온도 30도 넘으면 알려 줘" | 휴대폰 알림 |
 | "이런 화면 만들어 줘" | 앱 화면 바꾸기 |
 
+## 내 서버 들여다보기
+
+설치가 끝나면 Claude가 내 서버 정보를 `aws/my_server/server.env`에 저장해 둡니다 (메모장으로 열림). 이 파일에는 비밀번호가 있으니 남에게 보내거나 채팅에 붙여 넣지 마세요.
+
+### 데이터베이스 (MongoDB Compass)
+
+MongoDB는 보안 때문에 바깥(27017)에서 바로 접속되지 않습니다. **SSH 터널**로 접속합니다. Compass가 키 파일(.pem)로 서버에 들어간 뒤 서버 안에서 MongoDB에 붙는 방식입니다.
+
+1. [MongoDB Compass](https://www.mongodb.com/products/tools/compass)에서 **New Connection**
+2. URI: `mongodb://127.0.0.1:27017` (내 서버 IP가 아니라 이 주소 그대로)
+3. **Advanced Connection Options → Proxy/SSH → SSH with Identity File**
+
+| 칸 | 값 |
+|---|---|
+| SSH Hostname | 내 서버 고정 IP |
+| SSH Port | `22` |
+| SSH Username | `ubuntu` |
+| SSH Identity File | 내려받은 키 파일(.pem) |
+| SSH Passphrase | 비워 둠 |
+
+4. **Save & Connect**
+
+- "TLS/SSL is disabled" 경고는 무시해도 됩니다. SSH 터널이 통신을 암호화합니다.
+- MongoDB 아이디, 비밀번호는 없습니다 (서버 안에서만 열려 있기 때문).
+- 처음에는 admin, config, local만 보입니다. i2r 데이터는 보드가 연결되면 생깁니다.
+
+### MQTT 메시지 (MQTT Explorer)
+
+| 칸 | 값 |
+|---|---|
+| Host | 내 서버 고정 IP |
+| Port | `1883` |
+| Username | `server.env`의 `MQTT_USER` |
+| Password | `server.env`의 `MQTT_PASS` |
+| 구독 토픽 (Advanced) | `i2r/<server.env의 GROUP>/#` |
+
+- 아이디 없이 접속하면 거절되는 것이 정상입니다.
+- 이 계정은 내 그룹 토픽만 보고 보낼 수 있습니다.
+
 ## 보안에 대해
 
 - 보드와 서버는 1883 포트로 통신하고, Claude가 만든 아이디와 비밀번호가 있어야 접속됩니다. 남이 내 보드를 켜고 끌 수 없습니다.
