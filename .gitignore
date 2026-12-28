@@ -20,6 +20,9 @@ standalone/my_sketches/*
 local/my_sketches/*
 !local/my_sketches/README.md
 
+# aws: 내 서버 계정(server.env)과 내가 고친 화면
+aws/my_server/
+
 # 편집기, OS
 .vscode/
 .idea/

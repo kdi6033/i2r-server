@@ -2,7 +2,7 @@
 
 이 저장소는 i2r 보드(IoT PLC i2r-02/03/04, Otto)와 같은 i2r 프로토콜로 동작하는 서버 쪽 프로그램입니다.
 i2r 전체 안내판(다른 키트, 작업 폴더, i2r 스킬)은 https://raw.githubusercontent.com/kdi6033/i2r/main/AGENTS.md 에 있습니다.
-폴더는 `protocol.md`(프로토콜 원본), `sim/`(시뮬레이터), 그리고 연결 방식 네 가지 `standalone/`(보드 혼자, 1대, ✅), `local/`(현장 서버, 같은 Wi-Fi 10대쯤, i2r-05 허브 `http://i2r-hub.local`, ✅, 설명은 local/README.md), `aws/`(내 아마존 서버, 어디서나 여러 대, 만드는 중), i2r.link(i2r 서버 이용, 공식 펌웨어, 이 저장소 밖)입니다.
+폴더는 `protocol.md`(프로토콜 원본), `sim/`(시뮬레이터), 그리고 연결 방식 네 가지 `standalone/`(보드 혼자, 1대, ✅), `local/`(현장 서버, 같은 Wi-Fi 10대쯤, i2r-05 허브 `http://i2r-hub.local`, ✅, 설명은 local/README.md), `aws/`(내 아마존 서버, 어디서나 여러 대, 만드는 중, "AWS 서버 구축해 줘"는 `aws/CLAUDE.md`), i2r.link(i2r 서버 이용, 공식 펌웨어, 이 저장소 밖)입니다.
 사용자가 어느 방식을 쓸지 모르면 README "서버 4가지" 표(보드 수, 밖에서 접속, 내가 할 일)로 고르게 돕습니다.
 라이브러리 층 구조, 브리지, AWS 설치 결정과 할 일은 [docs/architecture.md](docs/architecture.md)에 있습니다. 구조를 바꾸거나 브리지, `aws/` 작업을 시작하기 전에 먼저 읽습니다.
 사용자가 보드 웹 제어, 스케줄, 입력 규칙, 센서 트리거가 있는 PLC 프로그램을 만들려고 하거나, Otto 로봇을 휴대폰으로 조종하려 하거나, "업데이트해 줘"라고 하면 10장을 먼저 읽습니다.
@@ -173,6 +173,7 @@ standalone이나 local을 쓰는 사용자(보드, `standalone/my_sketches/`, `l
 | `standalone/CLAUDE.md` | 학생 요구를 분석해 standalone으로 프로그램 만드는 순서, 코드 지도 |
 | `standalone/i2r-otto/` | ① Otto 로봇 혼자 동작: `http://otto.local`, i2r.link 로봇 화면의 모든 기능. 설명은 `standalone/i2r-otto/README.md` |
 | `local/` | ② 현장 서버: `i2r-05`(허브, 홈페이지 `page.h`), `i2r-02/03/04`(보드. `#define I2R_BOARD` 한 줄만 다름), `tools/`(MQTT 메시지 보기). 설명은 `local/README.md`, 순서는 10.5장 |
+| `aws/` | ③ 내 아마존 서버 (만드는 중): `README.md`(사용자 설명), `CLAUDE.md`("AWS 서버 구축해 줘" 작업 순서), `video-checklist.md`(영상 촬영용). 사용자 계정은 `aws/my_server/`(git 제외) |
 | `docs/architecture.md` | 라이브러리 층(I2R_IoT, 브리지, I2R_Rules), AWS 기본 설치 결정, 할 일, 결정 기록 |
 | `sim/firmware/` | 가상보드 프로그램 .bin (I2R_IoT 02_PLC_Simulator, i2r-02/03/04)과 `manifest.json`. I2R_IoT, I2R_PLC가 바뀌면 `python sim/firmware/build_firmware.py`로 다시 만들고 커밋 |
 
@@ -196,7 +197,7 @@ i2r 연결 방식은 네 가지입니다. 이 저장소에는 ①~③이 있고,
 |---|---|---|---|
 | ① 혼자 동작 | `standalone/` | 보드가 웹서버. 서버, 인터넷 없이 동작 | ✅ PLC `standalone-0.1.3`, Otto `standalone-0.1.17` |
 | ② 현장 서버 | `local/` | 같은 Wi-Fi의 보드 10대쯤 + i2r-05(MQTT 브로커, 홈페이지 `http://i2r-hub.local`). 밖에서는 접속 안 함 | ✅ 허브 `local-0.1.4`, i2r-02/03/04 `local-0.1.3` |
-| ③ 내 아마존 서버 | `aws/` | 아마존(EC2)에 MQTT, MongoDB, React 홈페이지를 "구축해 줘" 한마디로 설치. 어디서나 여러 대, 홈페이지를 마음대로 바꿈 | 만드는 중 |
+| ③ 내 아마존 서버 | `aws/` | 사용자가 영상을 보고 EC2를 만들고, Claude가 IP와 .pem 위치로 MQTT(1883, 자동 계정), MongoDB, 홈페이지(HTTPS 앱)를 설치. 어디서나 여러 대. 순서는 `aws/CLAUDE.md` | 만드는 중 |
 | ④ i2r 서버 이용 | (이 저장소 밖) | [i2r.link](https://i2r.link). Wi-Fi만 넣으면 PLC와 Otto가 MQTT로 연동. 서버 설치 없음 | ✅ |
 
 - ④ i2r.link는 **공식 펌웨어**를 씁니다. 시뮬레이터와 I2R_IoT 예제(`02_PLC_Simulator`)는 i2r.link에 붙지 않습니다. 사용자가 i2r.link를 쓰려 하면 이 점을 먼저 알립니다.
