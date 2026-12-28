@@ -1,6 +1,6 @@
 # aws/: Claude 작업 안내 (③ 내 아마존 서버)
 
-> 🛠️ 만드는 중. 설치 스크립트(`install/`)와 웹(`web/`)이 생기면 이 순서를 그 이름으로 맞춥니다.
+> 🛠️ 만드는 중. 설치 스크립트 `install/install.sh`, 백엔드 `backend/i2r_backend.py`, 앱 `web/`(PWA)이 있습니다.
 
 결정과 이유는 [../docs/architecture.md](../docs/architecture.md) 4장입니다. 바꾸기 전에 먼저 읽습니다.
 사용자는 초보일 수 있습니다. 한국어로, 짧게, 다음에 무엇을 하면 되는지 알려 줍니다.
@@ -31,13 +31,13 @@
 
 ## 2. 서버 설치
 
-설치 스크립트 [install/install.sh](install/install.sh)를 서버에 올려 **서버 안에서 백그라운드로** 실행합니다 (SSH가 끊겨도 이어지게). 다시 실행해도 안전합니다 (계정은 처음 한 번만 만듦). 약 3~4분 걸립니다.
+설치 꾸러미(설치 스크립트 [install/install.sh](install/install.sh), 백엔드 [backend/](backend/), 앱 [web/](web/))를 서버의 `/tmp/i2r-pkg`에 올려 **서버 안에서 백그라운드로** 실행합니다 (SSH가 끊겨도 이어지게). 다시 실행해도 안전합니다 (계정은 처음 한 번만 만듦). 약 3~4분 걸립니다.
 
 ```
-# 1) 올리기 (CR을 빼고, 문법 확인)
-tr -d '\r' < aws/install/install.sh | ssh -i <pem> ubuntu@<IP> 'cat > /tmp/i2r-install.sh; bash -n /tmp/i2r-install.sh'
+# 1) 올리기 (aws 폴더에서. CR을 빼고, 문법 확인)
+tar -cf - install/install.sh backend/i2r_backend.py web | ssh -i <pem> ubuntu@<IP> 'rm -rf /tmp/i2r-pkg && mkdir -p /tmp/i2r-pkg && tar -C /tmp/i2r-pkg -xf - && sed -i "s/\r$//" /tmp/i2r-pkg/install/install.sh && bash -n /tmp/i2r-pkg/install/install.sh'
 # 2) 실행은 따로 (올리기와 한 줄에 & 로 묶으면 파일이 비어 버림)
-ssh -i <pem> ubuntu@<IP> 'sudo setsid nohup bash /tmp/i2r-install.sh <IP> >/dev/null 2>&1 < /dev/null & disown'
+ssh -i <pem> ubuntu@<IP> 'sudo setsid nohup bash /tmp/i2r-pkg/install/install.sh <IP> >/dev/null 2>&1 < /dev/null & disown'
 ```
 - 진행: `/var/log/i2r-install.log`의 `====` 줄. 끝나면 `I2R_INSTALL_DONE`, 점검 결과는 `결과|항목|결과` 줄입니다. 진행을 볼 때 `pgrep -f i2r-install`은 확인 명령 자신이 잡히니 쓰지 않습니다.
 - 로그에는 비밀 값이 찍히지 않습니다.
@@ -48,7 +48,7 @@ ssh -i <pem> ubuntu@<IP> 'sudo setsid nohup bash /tmp/i2r-install.sh <IP> >/dev/
 | 2 | Mosquitto: 익명 끔, 무작위 아이디(`i2r-xxxx`)·비밀번호(20자)·그룹, ACL `i2r/{그룹}/#`, 1883 |
 | 3 | MongoDB: 127.0.0.1만, 캐시 제한 |
 | 4 | Nginx + certbot(snap): IP 인증서 `--ip-address <IP> --preferred-profile shortlived`, deploy hook으로 Nginx 다시 읽기, `certbot renew --dry-run` 통과 확인 |
-| 5 | 웹(앱 + 백엔드): 미리 빌드한 파일, 백엔드는 systemd 서비스, 접속키 생성. **아직 없음**: 지금은 임시 페이지(`/var/www/i2r/index.html`)와 `status.json`만 |
+| 5 | 앱과 백엔드: `web/`을 `/var/www/i2r`에(빌드 없음, PWA), 백엔드를 `/opt/i2r/backend`에, systemd `i2r-backend`(사용자 i2r, 127.0.0.1:8081, 메모리 200MB 제한). Nginx가 `/api/`를 넘김(SSE 버퍼 끔). `server.env`는 root:i2r 640. 꾸러미가 없으면 임시 페이지 |
 | 6 | 하루 한 번 MongoDB 백업, 매일 점검(인증서 남은 기간, IP, 디스크), unattended-upgrades (재시작 새벽 4시) |
 | 7 | 점검: MQTT 로그인(맞는 계정 통과, 익명 거절), `https://<IP>` 응답, DB 저장, 타이머 켜짐 |
 
@@ -59,7 +59,8 @@ ssh -i <pem> ubuntu@<IP> 'sudo setsid nohup bash /tmp/i2r-install.sh <IP> >/dev/
    바깥에서 확인: `https://<IP>/`가 200(인증서 검증 포함), 익명 MQTT는 `Not authorized`, 계정으로는 자기 그룹 토픽 주고받기.
 2. 사용자에게 알립니다.
    - "서버 설치가 끝났습니다."
-   - 휴대폰에서 열 설치 링크, [앱 설치] 방법 (안드로이드 크롬 [설치], 아이폰 사파리 [홈 화면에 추가])
+   - 설치 링크 `https://<IP>/?k=<접속키>`는 **채팅에 쓰지 않고** `aws/my_server/app-link.txt`에 저장한 뒤 PC 브라우저로 엽니다 (PowerShell에서 `server.env`를 읽어 만들고 `Start-Process`). 휴대폰에는 사용자가 이 파일의 링크를 자기에게 보내 엽니다 (카카오톡 나에게 보내기 등). 한 번 열면 쿠키가 남아 다음부터는 `https://<IP>/`만으로 열립니다.
+   - [앱 설치] 방법 (안드로이드 크롬 [설치] 또는 앱 오른쪽 위 [앱 설치], 아이폰 사파리 [공유] → [홈 화면에 추가])
    - "이제 보드를 USB로 꽂고 '보드 연결했어'라고 말해 주세요."
    - 설치 뒤에 할 수 있는 말 3~4줄 (README)
 3. PC에 `server.env`가 없을 때(다른 PC 등)는 .pem으로 서버에서 다시 가져옵니다.
@@ -93,6 +94,7 @@ SSH로 들어가 확인하고, 문제가 있으면 고친 뒤 결과를 표로 �
 
 ## 6. 화면 바꾸기 ("이런 화면 만들어 줘")
 
-- 사용자 화면은 `aws/my_server/web/`에서 고칩니다 (예제 `aws/web/`은 고치지 않음).
-- 빌드는 사용자 PC에서 하고, 결과 파일만 서버에 올립니다 (1GB 서버에서 빌드하지 않기).
-- 올린 뒤 앱에서 새로고침으로 확인하게 합니다.
+- 앱은 빌드가 없는 파일 하나(`web/index.html`)입니다. 사용자 화면은 `aws/web/`을 `aws/my_server/web/`로 복사해서 고칩니다 (예제 `aws/web/`은 고치지 않음).
+- 올리기: `tar -C aws/my_server -cf - web | ssh ... 'tar -C /tmp -xf - && sudo install -m 644 /tmp/web/* /var/www/i2r/'`. 서비스 워커는 네트워크를 먼저 쓰므로 앱을 다시 열면 바뀝니다.
+- 백엔드를 고쳤으면 `/opt/i2r/backend/`에 올리고 `sudo systemctl restart i2r-backend`, `journalctl -u i2r-backend`로 확인합니다.
+- 확인: 화면은 Edge를 `--headless=new --remote-debugging-port`로 켜고 CDP로 찍습니다 (SSE가 열려 있어 `--screenshot`만 쓰면 끝나지 않음).

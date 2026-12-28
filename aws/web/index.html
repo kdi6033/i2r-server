@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>i2r 내 서버</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#2563eb">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--line:#e5e7eb;--text:#1f2937;--sub:#6b7280;--blue:#2563eb;--green:#16a34a;--red:#ef4444;--amber:#f59e0b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+header{position:sticky;top:0;z-index:5;background:var(--blue);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:6px 10px;font-size:14px;cursor:pointer}
+main{max-width:760px;margin:0 auto;padding:14px}
+.card{background:var(--card);border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:14px;margin-bottom:14px}
+.card h3{margin:0 0 10px;font-size:15px;color:var(--sub);font-weight:600}
+.banner{background:#fef3c7;color:#92400e;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.dev{display:flex;align-items:center;gap:12px;cursor:pointer}
+.dev .nm{font-weight:600}
+.dev .meta{color:var(--sub);font-size:13px;margin-top:2px}
+.dot{width:10px;height:10px;border-radius:50%;background:#9ca3af;flex:none}
+.dot.on{background:var(--green)}
+.mini{display:flex;gap:4px;margin-left:auto}
+.mini span{width:14px;height:14px;border-radius:4px;background:#e5e7eb}
+.mini span.on{background:var(--amber)}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.io{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 2px;border-radius:10px;cursor:pointer}
+.io:hover{background:#f3f4f6}
+.io .nm{font-size:13px;text-align:center;color:var(--text);text-decoration:underline dotted #9ca3af}
+.led{width:22px;height:22px;border-radius:50%;background:#e5e7eb;border:2px solid #d1d5db}
+.led.on{background:var(--green);border-color:#15803d;box-shadow:0 0 8px rgba(22,163,74,.6)}
+.sw{position:relative;width:52px;height:30px;border-radius:15px;background:#d1d5db;border:0;cursor:pointer;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on{background:var(--amber)}
+.sw.on::after{left:25px}
+.sensors{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.sensor{background:var(--card);border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:14px;display:flex;gap:12px;align-items:center;cursor:pointer}
+.sensor .ic{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.sensor .v{font-size:24px;font-weight:700}
+.sensor .l{color:var(--sub);font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rules .item{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:14px}
+.rules .item span{flex:1}
+.muted{color:var(--sub);font-size:13px}
+button.b{border:0;border-radius:9px;padding:8px 14px;font-size:14px;cursor:pointer;background:#e5e7eb;color:var(--text)}
+button.b.p{background:var(--blue);color:#fff}
+a.b{color:var(--text);text-decoration:none;display:inline-block;border-radius:9px;padding:8px 14px;font-size:14px;background:#e5e7eb}
+button.b.d{background:#fee2e2;color:#b91c1c}
+button.b.s{padding:4px 10px;font-size:13px}
+label{font-size:13px;color:var(--sub)}
+input,select{font:inherit;padding:7px 8px;border:1px solid #d1d5db;border-radius:8px;background:#fff;min-width:0}
+input[type=number]{width:84px}
+.form{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;margin-top:8px}
+.days label{display:inline-flex;align-items:center;gap:2px;margin-right:6px;color:var(--text)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.modal .box{background:#fff;width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}
+@media(min-width:600px){.modal{align-items:center}.modal .box{border-radius:16px}}
+.modal h2{font-size:17px;margin:0 0 10px;display:flex;align-items:center}
+.modal h2 .x{margin-left:auto}
+canvas{width:100%;height:200px;display:block}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;opacity:0;transition:.3s;pointer-events:none}
+.toast.show{opacity:1}
+.empty{text-align:center;color:var(--sub);padding:30px 10px;line-height:1.7}
+.lock{max-width:360px;margin:60px auto;text-align:center}
+.lock input{width:100%;margin:12px 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;color:var(--sub)}
+.kv b{color:var(--text);font-weight:500;word-break:break-all}
+</style>
+</head>
+<body>
+<header><button id="back" hidden>←</button><h1 id="title">i2r 내 서버</h1><button id="install" hidden>앱 설치</button></header>
+<main id="main"></main>
+<div id="modal"></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+// i2r ③ 내 아마존 서버 앱. 보드 메시지는 i2r.link v2.0 모양 (n, pi 는 0부터, 사람에게는 1부터 보임)
+// 규칙, 스케줄, 센서 트리거, 보정은 보드에 저장된다. 이 앱은 보드에 명령을 보내고 목록을 받아 보여 준다.
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAYS = ['일','월','화','수','목','금','토'];
+const SENS = {temp: {label: '온도', unit: '°C', ic: '🌡️', bg: '#fee2e2'}, humi: {label: '습도', unit: '%', ic: '💧', bg: '#e0f2fe'},
+              voltAdc: {label: '전압', unit: 'V', ic: '⚡', bg: '#ede9fe'}, voltBat: {label: '배터리', unit: 'V', ic: '🔋', bg: '#fae8ff'}};
+let devs = {};            // mac → 보드
+let listeners = [];       // 열린 창이 받을 메시지
+let route = '';
+
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('show'), 2200); }
+async function api(path, body) {
+  const r = await fetch(path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  if (r.status === 401) { showLock(); throw new Error('key'); }
+  return r.json();
+}
+function cmd(mac, c) {
+  const d = devs[mac];
+  if (d && !d.online) toast('보드가 꺼져 있거나 연결이 끊겨 있습니다');
+  return api('/api/cmd', {mac, cmd: c});
+}
+const short = mac => mac.replace(/:/g, '').slice(-4);
+function devName(d) { return (d.names && d.names.title) || `${d.type || '보드'}-${short(d.mac)}`; }
+function inName(d, i) { return (d.names && d.names.in && d.names.in[i]) || `입력 ${i + 1}`; }
+function outName(d, i) { return (d.names && d.names.out && d.names.out[i]) || `출력 ${i + 1}`; }
+function ago(ms) { if (!ms) return '-'; const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? `${s}초 전` : s < 3600 ? `${Math.round(s / 60)}분 전` : new Date(ms).toLocaleString(); }
+
+// ---------------------------------------------------------------- 시작, 접속키
+function showLock() {
+  $('#back').hidden = true; $('#title').textContent = 'i2r 내 서버';
+  const bad = location.search.includes('bad=1');
+  $('#main').innerHTML = `<div class="card lock"><h3>접속키가 필요합니다</h3>
+    <p class="muted">${bad ? '접속키가 맞지 않습니다. ' : ''}Claude가 알려 준 설치 링크로 열거나, 접속키를 넣어 주세요.</p>
+    <input id="key" placeholder="접속키" autocomplete="off"><button class="b p" id="go">들어가기</button></div>`;
+  $('#go').onclick = () => { const k = $('#key').value.trim(); if (k) location.href = '/api/login?k=' + encodeURIComponent(k); };
+}
+async function start() {
+  const k = new URLSearchParams(location.search).get('k');
+  if (k) { location.replace('/api/login?k=' + encodeURIComponent(k)); return; }
+  try { await api('/api/me'); } catch (e) { return; }
+  if (location.search) history.replaceState(null, '', '/' + location.hash);
+  (await api('/api/devices')).forEach(d => devs[d.mac] = d);
+  connectEvents();
+  status();
+  render();
+}
+async function status() {
+  try {
+    const s = await (await fetch('/status.json', {cache: 'no-store'})).json();
+    const w = [];
+    if (s.cert_days >= 0 && s.cert_days < 2) w.push('보안 인증서가 곧 끝납니다. Claude에게 "서버 점검해 줘"라고 말해 주세요.');
+    if (s.ip_ok === false) w.push('서버의 고정 IP가 바뀐 것 같습니다. Claude에게 "서버 점검해 줘"라고 말해 주세요.');
+    if (s.disk > 85) w.push(`서버 디스크가 ${s.disk}% 찼습니다.`);
+    window._warn = w;
+  } catch (e) { window._warn = []; }
+}
+function connectEvents() {
+  const es = new EventSource('/api/events');
+  es.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === 'devices') { devs = {}; m.devices.forEach(d => devs[d.mac] = d); render(); return; }
+    if (m.type !== 'msg') return;
+    const d = m.data, mac = m.mac;
+    let dev = devs[mac];
+    if (!dev) { dev = devs[mac] = {mac, type: d.t || '', ver: '', names: {}, state: {}}; if (m.new) toast('새 보드가 나타났습니다'); }
+    dev.online = true; dev.lastSeen = Date.now();
+    if (d.t) dev.type = d.t;
+    if (d.c === 'gs' && d.ver) dev.ver = d.ver;
+    if (!d.c && Array.isArray(d.out)) { dev.state = Object.assign({}, dev.state, d); }
+    listeners.forEach(f => f(mac, d));
+    if (!d.c) update(mac);
+  };
+}
+
+// ---------------------------------------------------------------- 화면
+window.addEventListener('hashchange', render);
+$('#back').onclick = () => { location.hash = ''; };
+function render() {
+  route = location.hash.slice(1);
+  const m = route.match(/^d\/([0-9A-F:]{17})$/);
+  if (m && devs[m[1]]) return renderDevice(m[1]);
+  renderList();
+}
+function warnHtml() { return (window._warn || []).map(w => `<div class="banner">${esc(w)}</div>`).join(''); }
+function renderList() {
+  $('#back').hidden = true; $('#title').textContent = 'i2r 내 서버';
+  const list = Object.values(devs);
+  $('#main').innerHTML = warnHtml() + (list.length ? list.map(d => `
+    <div class="card dev" data-mac="${d.mac}"><span class="dot ${d.online ? 'on' : ''}"></span>
+      <div><div class="nm">${esc(devName(d))}</div>
+      <div class="meta">${esc(d.type)} · ${d.online ? '연결됨' : '꺼짐'}${d.state && d.state.temp != null ? ` · ${d.state.temp}°C ${d.state.humi ?? ''}%` : ''}</div></div>
+      <div class="mini">${(d.state.out || []).map(v => `<span class="${v ? 'on' : ''}"></span>`).join('')}</div></div>`).join('')
+    : `<div class="card empty">아직 연결된 보드가 없습니다.<br>보드를 PC에 USB로 꽂고 Claude에게<br><b>"보드 연결했어"</b>라고 말해 주세요.<br>연결되면 여기에 저절로 나타납니다.</div>`);
+  document.querySelectorAll('.dev').forEach(e => e.onclick = () => location.hash = 'd/' + e.dataset.mac);
+}
+function update(mac) {
+  if (route === 'd/' + mac) return renderDeviceState(mac);
+  if (!route) renderList();
+}
+function renderDevice(mac) {
+  const d = devs[mac];
+  $('#back').hidden = false; $('#title').textContent = devName(d);
+  const nIn = (d.state.in || [0,0,0,0]).length, nOut = (d.state.out || [0,0,0,0]).length;
+  const sensors = Object.keys(SENS).filter(k => d.state[k] != null);
+  $('#main').innerHTML = warnHtml() + `
+    <div class="card"><div class="row"><span class="dot" id="odot"></span><b id="ostate"></b>
+      <button class="b s" id="rename" style="margin-left:auto">이름 바꾸기</button></div></div>
+    <div class="card"><h3>입력 상태 <span class="muted">(이름을 누르면 입력 규칙)</span></h3><div class="grid4" id="ins">
+      ${Array.from({length: nIn}, (_, i) => `<div class="io" data-n="${i}"><div class="led" id="in${i}"></div><div class="nm">${esc(inName(d, i))}</div></div>`).join('')}</div></div>
+    <div class="card"><h3>출력 제어 <span class="muted">(이름을 누르면 스케줄)</span></h3><div class="grid4">
+      ${Array.from({length: nOut}, (_, i) => `<div class="io" style="cursor:default"><button class="sw" id="out${i}" data-n="${i}" aria-label="${esc(outName(d, i))}"></button>
+        <div class="nm sch" data-n="${i}" style="cursor:pointer">${esc(outName(d, i))}</div></div>`).join('')}</div></div>
+    ${sensors.length ? `<div class="sensors">${sensors.map(k => `<div class="sensor" data-ts="${k}"><div class="ic" style="background:${SENS[k].bg}">${SENS[k].ic}</div>
+      <div><div class="v"><span id="s_${k}"></span><small style="font-size:14px;font-weight:500"> ${SENS[k].unit}</small></div><div class="l">${SENS[k].label} · 누르면 센서 트리거, 보정</div></div></div>`).join('')}</div>` : ''}
+    <div class="card"><h3>기록 <span class="muted">(30초마다 저장, AI 학습용)</span></h3>
+      <div class="row" style="margin-bottom:8px"><select id="hours"><option value="6">6시간</option><option value="24" selected>24시간</option><option value="72">3일</option><option value="168">7일</option><option value="720">30일</option></select>
+      <a class="b" id="csv">CSV 내려받기</a><span class="muted" id="rcount"></span></div>
+      <canvas id="chart"></canvas></div>
+    <div class="card"><h3>보드 정보</h3><div class="kv"><span>MAC</span><b>${mac}</b><span>종류</span><b>${esc(d.type)}</b>
+      <span>펌웨어</span><b id="ver">${esc(d.ver || '-')}</b><span>마지막 소식</span><b id="last"></b></div>
+      <div class="row" style="margin-top:10px"><button class="b s" id="forget">목록에서 지우기</button></div></div>`;
+  document.querySelectorAll('#ins .io').forEach(e => e.onclick = () => bioModal(mac, +e.dataset.n));
+  document.querySelectorAll('.sw').forEach(e => e.onclick = () => {
+    const n = +e.dataset.n, v = (devs[mac].state.out || [])[n] ? 0 : 1;
+    e.classList.toggle('on', !!v);
+    cmd(mac, {c: 'so', n, v});
+  });
+  document.querySelectorAll('.sch').forEach(e => e.onclick = () => schModal(mac, +e.dataset.n));
+  document.querySelectorAll('.sensor').forEach(e => e.onclick = () => bsModal(mac, e.dataset.ts));
+  $('#rename').onclick = () => renameModal(mac);
+  $('#forget').onclick = async () => { if (confirm('목록에서 지울까요? 보드가 다시 켜지면 다시 나타납니다.')) { await api('/api/forget', {mac}); location.hash = ''; } };
+  $('#hours').onchange = () => loadChart(mac);
+  renderDeviceState(mac);
+  loadChart(mac);
+}
+function renderDeviceState(mac) {
+  const d = devs[mac], st = d.state || {};
+  (st.in || []).forEach((v, i) => { const e = $('#in' + i); if (e) e.classList.toggle('on', !!v); });
+  (st.out || []).forEach((v, i) => { const e = $('#out' + i); if (e) e.classList.toggle('on', !!v); });
+  Object.keys(SENS).forEach(k => { const e = $('#s_' + k); if (e && st[k] != null) e.textContent = st[k]; });
+  const od = $('#odot'); if (od) { od.classList.toggle('on', !!d.online); $('#ostate').textContent = d.online ? '연결됨' : '꺼짐 (보드는 저장된 규칙으로 혼자 계속 동작합니다)'; }
+  const l = $('#last'); if (l) l.textContent = ago(d.lastSeen);
+  const v = $('#ver'); if (v && d.ver) v.textContent = d.ver;
+}
+setInterval(() => { if (route.startsWith('d/')) { const mac = route.slice(2); if (devs[mac]) { const l = $('#last'); if (l) l.textContent = ago(devs[mac].lastSeen); } } }, 5000);
+
+// ---------------------------------------------------------------- 기록 그래프
+async function loadChart(mac) {
+  const h = $('#hours').value;
+  $('#csv').href = `/api/records.csv?mac=${encodeURIComponent(mac)}&hours=${h}`;
+  const rows = await api(`/api/records?mac=${encodeURIComponent(mac)}&hours=${h}`);
+  $('#rcount').textContent = `${rows.length}개`;
+  drawChart($('#chart'), rows);
+}
+function drawChart(cv, rows) {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  g.font = '11px system-ui'; g.fillStyle = '#6b7280';
+  if (rows.length < 2) { g.fillText('아직 기록이 적습니다. 보드가 30초마다 보내면 쌓입니다.', 10, H / 2); return; }
+  const L = 34, R = 34, T = 10, B = 22, t0 = rows[0][0], t1 = rows[rows.length - 1][0] || t0 + 1;
+  const series = [[1, '#ef4444'], [2, '#0ea5e9']];
+  const x = t => L + (t - t0) / (t1 - t0 || 1) * (W - L - R);
+  g.strokeStyle = '#e5e7eb'; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const y = T + i * (H - T - B) / 4; g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); }
+  series.forEach(([idx, color], si) => {
+    const vs = rows.map(r => r[idx]).filter(v => v != null);
+    if (!vs.length) return;
+    let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < 2) { lo -= 1; hi += 1; }
+    const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+    g.strokeStyle = color; g.lineWidth = 1.6; g.beginPath(); let first = true;
+    rows.forEach(r => { if (r[idx] == null) return; first ? g.moveTo(x(r[0]), y(r[idx])) : g.lineTo(x(r[0]), y(r[idx])); first = false; });
+    g.stroke();
+    g.fillStyle = color; g.textAlign = si ? 'left' : 'right';
+    g.fillText(hi.toFixed(1), si ? W - R + 4 : L - 4, T + 8); g.fillText(lo.toFixed(1), si ? W - R + 4 : L - 4, H - B);
+  });
+  g.fillStyle = '#6b7280'; g.textAlign = 'center';
+  [t0, (t0 + t1) / 2, t1].forEach(t => { const dt = new Date(t); g.fillText(`${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`, Math.min(Math.max(x(t), L + 30), W - R - 30), H - 6); });
+  g.textAlign = 'left'; g.fillStyle = '#ef4444'; g.fillText('온도', L + 4, T + 10); g.fillStyle = '#0ea5e9'; g.fillText('습도', L + 40, T + 10);
+}
+
+// ---------------------------------------------------------------- 창 (입력 규칙, 스케줄, 센서 트리거, 이름)
+function openModal(title, html, onClose) {
+  $('#modal').innerHTML = `<div class="modal"><div class="box"><h2>${esc(title)}<button class="b s x">닫기</button></h2>${html}</div></div>`;
+  const close = () => { $('#modal').innerHTML = ''; listeners = []; onClose && onClose(); };
+  $('#modal .x').onclick = close;
+  $('#modal .modal').onclick = e => { if (e.target.classList.contains('modal')) close(); };
+}
+// 대상 보드 고르기 (다른 보드의 출력도 켤 수 있음, 보드끼리 연동)
+function targetHtml(mac) {
+  return `<label>대상</label><div class="row"><select id="tm">${Object.values(devs).filter(d => (d.state.out || []).length).map(d =>
+      `<option value="${d.mac}" ${d.mac === mac ? 'selected' : ''}>${esc(devName(d))}${d.mac === mac ? ' (이 보드)' : ''}</option>`).join('')}</select>
+    <select id="tn"></select>
+    <select id="tv"><option value="1">켜기</option><option value="0">끄기</option></select></div>
+    <label>지연</label><div class="row"><input type="number" id="td" value="0" min="0" max="86400"> 초 뒤에</div>
+    <label>유지</label><div class="row"><input type="number" id="tdu" value="0" min="0" max="86400"> 초 (0 = 계속)</div>`;
+}
+// 고른 보드의 출력 수와 이름으로 출력 목록을 채운다
+function fillOuts() {
+  const t = devs[$('#tm').value], n = t ? (t.state.out || [0,0,0,0]).length : 4;
+  $('#tn').innerHTML = Array.from({length: n}, (_, i) => `<option value="${i}">${esc(t ? outName(t, i) : '출력 ' + (i + 1))}</option>`).join('');
+}
+function bindTarget() { $('#tm').onchange = fillOuts; fillOuts(); }
+function targetVal() { return {m: $('#tm').value, n: +$('#tn').value, v: +$('#tv').value, d: Math.max(0, +$('#td').value || 0), du: Math.max(0, +$('#tdu').value || 0)}; }
+function targetText(p, d, du) {
+  const t = devs[(p.m || '').toUpperCase()];
+  const who = t ? devName(t) : (p.m || '이 보드');
+  return `${esc(who)} ${t ? esc(outName(t, p.n)) : '출력 ' + (p.n + 1)} ${(p.v === true || p.v === 1) ? '켜기' : '끄기'}${d ? ` · ${d}초 뒤` : ''}${du ? ` · ${du}초 동안` : ''}`;
+}
+// 목록 받기: 보드가 한 줄씩 보내므로 잠시 모은다 (보드가 목록 끝을 알려 주지 않음)
+function collect(mac, match, render, ms) {
+  let items = [], timer = null;
+  listeners = [(m, d) => { if (m !== mac || !match(d)) return; items.push(d); render(items, false); clearTimeout(timer); timer = setTimeout(() => render(items, true), ms); }];
+  return () => { items = []; render(items, false); clearTimeout(timer); timer = setTimeout(() => render(items, true), ms + 1200); };
+}
+
+function bioModal(mac, n) {
+  const d = devs[mac];
+  openModal(`${inName(d, n)} 입력 규칙`, `<p class="muted">입력이 바뀔 때 보드가 직접 출력을 바꿉니다. 규칙은 보드에 저장되어 서버가 꺼져도 동작합니다.</p>
+    <div class="rules" id="list"><div class="muted">불러오는 중…</div></div>
+    <div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>규칙 더하기</b><div class="form">
+      <label>조건</label><select id="tr"><option value="1">${esc(inName(d, n))}이(가) 켜질 때</option><option value="0">꺼질 때</option></select>
+      ${targetHtml(mac)}</div><div class="row" style="margin-top:10px"><button class="b p" id="add">더하기</button><button class="b d" id="clr" style="margin-left:auto">모두 지우기</button></div></div>`);
+  bindTarget();
+  const refresh = collect(mac, x => x.c === 'bio' && x.o === 'list' && x.n === n, (items, done) => {
+    const rows = items.flatMap(x => x.ps || []);
+    $('#list').innerHTML = rows.length ? rows.map(p => `<div class="item"><span>${p.tr ? '켜질 때' : '꺼질 때'} → ${targetText(p, p.d, p.du)}</span>
+      <button class="b d s" data-si="${p.sI}">지우기</button></div>`).join('') : `<div class="muted">${done ? '규칙이 없습니다.' : '불러오는 중…'}</div>`;
+    document.querySelectorAll('#list [data-si]').forEach(b => b.onclick = () => { cmd(mac, {c: 'bio', o: 'delete', n, sI: +b.dataset.si}); later(); });
+  }, 800);
+  const later = () => setTimeout(() => { refresh(); cmd(mac, {c: 'bio', o: 'list', n}); }, 600);
+  $('#add').onclick = () => { const t = targetVal(); cmd(mac, {c: 'bio', o: 'insert', n, tr: +$('#tr').value, d: t.d, du: t.du, ps: [{m: t.m, n: t.n, v: t.v}]}); toast('보드에 넣었습니다'); later(); };
+  $('#clr').onclick = () => { if (confirm('이 입력의 규칙을 모두 지울까요?')) { cmd(mac, {c: 'bio', o: 'deleteAll', n}); later(); } };
+  refresh(); cmd(mac, {c: 'bio', o: 'list', n});
+}
+
+const hhmm = s => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
+const toSec = v => { const [h, m] = (v || '0:0').split(':').map(Number); return (h * 60 + m) * 60; };
+function schModal(mac, pi) {
+  const d = devs[mac];
+  openModal(`${outName(d, pi)} 스케줄`, `<p class="muted">정한 시간 동안 출력이 켜집니다. 보드 시계로 동작하므로 서버가 꺼져도 동작합니다.</p>
+    <div class="rules" id="list"><div class="muted">불러오는 중…</div></div>
+    <div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>시간 더하기</b><div class="form">
+      <label>시작</label><input type="time" id="st" value="08:00"><label>끝</label><input type="time" id="en" value="09:00">
+      <label>반복</label><select id="rm"><option value="daily">매일</option><option value="weekly">요일 고르기</option></select>
+      <label></label><div class="days" id="dw" hidden>${DAYS.map((x, i) => `<label><input type="checkbox" value="${i}">${x}</label>`).join('')}</div></div>
+      <div class="row" style="margin-top:10px"><button class="b p" id="add">더하기</button><button class="b d" id="clr" style="margin-left:auto">모두 지우기</button></div></div>`);
+  $('#rm').onchange = () => $('#dw').hidden = $('#rm').value !== 'weekly';
+  const refresh = collect(mac, x => x.c === 'sch' && x.o === 'list' && x.pi === pi, (items, done) => {
+    const seen = {}; items.forEach(x => seen[x.index] = x);   // 같은 목록이 다시 오면 덮어씀
+    const rows = Object.values(seen).sort((a, b) => a.index - b.index);
+    $('#list').innerHTML = rows.length ? rows.map(x => `<div class="item"><span>${x.rm === 'weekly' ? DAYS[x.dw] + '요일' : '매일'} ${hhmm(x.start)} ~ ${hhmm(x.end)}</span>
+      <button class="b d s" data-i="${x.index}">지우기</button></div>`).join('') : `<div class="muted">${done ? '시간표가 없습니다.' : '불러오는 중…'}</div>`;
+    document.querySelectorAll('#list [data-i]').forEach(b => b.onclick = () => { refresh(); cmd(mac, {c: 'sch', o: 'delete', pi, sI: +b.dataset.i}); });
+  }, 1600);
+  $('#add').onclick = () => {
+    const start = toSec($('#st').value), end = toSec($('#en').value), rm = $('#rm').value;
+    if (start === end) return toast('시작과 끝이 같습니다');
+    const c = {c: 'sch', o: 'insert', pi, start, end, rm};
+    if (rm === 'weekly') { c.dw = [...document.querySelectorAll('#dw input:checked')].map(e => +e.value); if (!c.dw.length) return toast('요일을 골라 주세요'); }
+    refresh(); cmd(mac, c); toast('보드에 넣었습니다');   // 보드가 목록을 다시 보낸다
+  };
+  $('#clr').onclick = () => { if (confirm('이 출력의 시간표를 모두 지울까요?')) { cmd(mac, {c: 'sch', o: 'deleteAll', pi}); setTimeout(() => { refresh(); cmd(mac, {c: 'sch', o: 'list', pi}); }, 600); } };
+  refresh(); cmd(mac, {c: 'sch', o: 'list', pi});
+}
+
+function bsModal(mac, ts) {
+  const d = devs[mac], S = SENS[ts];
+  openModal(`${S.label} 센서 트리거, 보정`, `<p class="muted">${S.label}가 기준을 넘거나 내려가면 보드가 직접 출력을 바꿉니다. 보드에 저장됩니다.</p>
+    <div class="rules" id="list"><div class="muted">불러오는 중…</div></div>
+    <div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>트리거 더하기</b><div class="form">
+      <label>조건</label><div class="row"><input type="number" id="lv" value="${ts === 'temp' ? 30 : 60}" step="0.1"> ${S.unit}
+        <select id="tr"><option value="1">이상으로 올라가면</option><option value="0">이하로 내려가면</option></select></div>
+      ${targetHtml(mac)}</div><div class="row" style="margin-top:10px"><button class="b p" id="add">더하기</button><button class="b d" id="clr" style="margin-left:auto">모두 지우기</button></div></div>
+    <div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>보정</b><p class="muted">지금 실제 ${S.label}를 넣으면 보드가 차이를 기억합니다. 지금 보드 값: <span id="now">${d.state[ts] ?? '-'}</span> ${S.unit}</p>
+      <div class="row"><input type="number" id="cv" step="0.1"> ${S.unit}<button class="b p" id="cali">보정하기</button></div></div>`);
+  bindTarget();
+  const refresh = collect(mac, x => x.c === 'bs' && x.o === 'list' && x.ts === ts, (items, done) => {
+    $('#list').innerHTML = items.length ? items.map(x => `<div class="item"><span>${x.tv}${S.unit} ${x.tr ? '이상' : '이하'} → ${targetText((x.ps || [])[0] || {}, x.d, x.du)}</span>
+      <button class="b d s" data-si="${x.sI}">지우기</button></div>`).join('') : `<div class="muted">${done ? '트리거가 없습니다.' : '불러오는 중…'}</div>`;
+    document.querySelectorAll('#list [data-si]').forEach(b => b.onclick = () => { cmd(mac, {c: 'bs', o: 'delete', ts, sI: +b.dataset.si}); later(); });
+  }, 800);
+  const later = () => setTimeout(() => { refresh(); cmd(mac, {c: 'bs', o: 'list', ts}); }, 600);
+  listeners.push((m, x) => { if (m === mac && !x.c && x[ts] != null) { const e = $('#now'); if (e) e.textContent = x[ts]; } });
+  $('#add').onclick = () => { const t = targetVal(); cmd(mac, {c: 'bs', o: 'insert', ts, tr: +$('#tr').value, tv: +$('#lv').value, d: t.d, du: t.du, ps: [{m: t.m, n: t.n, v: t.v}]}); toast('보드에 넣었습니다'); later(); };
+  $('#clr').onclick = () => { if (confirm('이 센서의 트리거를 모두 지울까요?')) { cmd(mac, {c: 'bs', o: 'deleteAll', ts}); later(); } };
+  $('#cali').onclick = () => { const v = parseFloat($('#cv').value); if (isNaN(v)) return toast('실제 값을 넣어 주세요'); cmd(mac, {c: 'bs', o: 'cali', ts, v}); toast('보정했습니다'); };
+  refresh(); cmd(mac, {c: 'bs', o: 'list', ts});
+}
+
+function renameModal(mac) {
+  const d = devs[mac], nIn = (d.state.in || [0,0,0,0]).length, nOut = (d.state.out || [0,0,0,0]).length;
+  openModal('이름 바꾸기', `<div class="form"><label>보드</label><input id="nt" value="${esc((d.names || {}).title || '')}" placeholder="${esc(devName(d))}" maxlength="24">
+    ${Array.from({length: nIn}, (_, i) => `<label>입력 ${i + 1}</label><input class="ni" value="${esc(((d.names || {}).in || [])[i] || '')}" placeholder="입력 ${i + 1}" maxlength="24">`).join('')}
+    ${Array.from({length: nOut}, (_, i) => `<label>출력 ${i + 1}</label><input class="no" value="${esc(((d.names || {}).out || [])[i] || '')}" placeholder="출력 ${i + 1}" maxlength="24">`).join('')}
+    </div><p class="muted">이름은 서버에 저장됩니다 (보드 동작에는 영향 없음).</p><button class="b p" id="save">저장</button>`);
+  $('#save').onclick = async () => {
+    await api('/api/name', {mac, title: $('#nt').value, in: [...document.querySelectorAll('.ni')].map(e => e.value), out: [...document.querySelectorAll('.no')].map(e => e.value)});
+    $('#modal').innerHTML = ''; listeners = []; toast('저장했습니다');
+  };
+}
+
+// ---------------------------------------------------------------- 앱 설치 (PWA)
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#install').hidden = false; });
+$('#install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#install').hidden = true; };
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+start();
+</script>
+</body>
+</html>

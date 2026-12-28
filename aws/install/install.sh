@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # i2r ③ 내 아마존 서버 설치 (Ubuntu 24.04)
 # 사용: sudo bash install.sh <고정IP>
+# 앱(web/)과 백엔드(backend/)는 /tmp/i2r-pkg 에 함께 올린 것을 설치합니다 (aws/CLAUDE.md 2장). 없으면 임시 페이지만 둡니다.
 # 다시 실행해도 안전합니다. 계정(/etc/i2r/server.env)은 처음 한 번만 만들고 그다음에는 그대로 씁니다.
 # 비밀 값(비밀번호, 접속키)은 화면과 로그에 찍지 않습니다.
 set -euo pipefail
@@ -12,6 +13,7 @@ export DEBIAN_FRONTEND=noninteractive
 step() { echo; echo "==== [$(date '+%F %T')] $*"; }
 WEB=/var/www/i2r
 ENV=/etc/i2r/server.env
+PKG=/tmp/i2r-pkg
 
 step "0. 시작 (IP $IP)"
 
@@ -30,7 +32,8 @@ swapon --show
 # ------------------------------------------------------------------
 step "2. 패키지"
 apt-get update -q
-apt-get install -y -q mosquitto mosquitto-clients nginx unattended-upgrades curl gnupg openssl snapd
+apt-get install -y -q mosquitto mosquitto-clients nginx unattended-upgrades curl gnupg openssl snapd \
+  python3-paho-mqtt python3-pymongo
 
 # ------------------------------------------------------------------
 step "3. 계정 (처음 한 번만 만듦)"
@@ -142,8 +145,16 @@ write_nginx() {  # $1 = https 또는 http
     fi
     echo "  root $WEB;"
     echo '  index index.html;'
+    echo '  add_header X-Content-Type-Options nosniff always;'
     echo '  location = /status.json { add_header Cache-Control no-store; }'
-    echo '  location / { try_files $uri $uri/ /index.html; }'
+    echo '  location /api/ {'
+    echo '    proxy_pass http://127.0.0.1:8081;'
+    echo '    proxy_http_version 1.1;'
+    echo '    proxy_set_header Connection "";'
+    echo '    proxy_buffering off;'
+    echo '    proxy_read_timeout 3600s;'
+    echo '  }'
+    echo '  location / { try_files $uri $uri/ /index.html; add_header Cache-Control no-cache; }'
     echo '}'
   } > /etc/nginx/sites-available/i2r
   ln -sf /etc/nginx/sites-available/i2r /etc/nginx/sites-enabled/i2r
@@ -152,6 +163,45 @@ write_nginx() {  # $1 = https 또는 http
   systemctl reload nginx || systemctl restart nginx
 }
 if [ -f /etc/letsencrypt/live/i2r-ip/fullchain.pem ]; then write_nginx https; else write_nginx http; fi
+
+# ------------------------------------------------------------------
+step "6b. 앱(웹, PWA)과 백엔드"
+APP=0
+if [ -f "$PKG/backend/i2r_backend.py" ] && [ -f "$PKG/web/index.html" ]; then
+  id i2r >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin i2r
+  chgrp i2r /etc/i2r "$ENV"; chmod 750 /etc/i2r; chmod 640 "$ENV"   # 백엔드(i2r 사용자)만 계정을 읽음
+  install -d -m 755 /opt/i2r/backend
+  install -m 644 "$PKG/backend/i2r_backend.py" /opt/i2r/backend/
+  for f in index.html sw.js manifest.webmanifest icon-192.png icon-512.png; do install -m 644 "$PKG/web/$f" "$WEB/$f"; done
+  cat > /etc/systemd/system/i2r-backend.service <<'UNIT'
+[Unit]
+Description=i2r backend (MQTT <-> MongoDB <-> app)
+After=network-online.target mosquitto.service mongod.service
+Wants=network-online.target
+
+[Service]
+User=i2r
+Group=i2r
+ExecStart=/usr/bin/python3 /opt/i2r/backend/i2r_backend.py
+Restart=always
+RestartSec=5
+MemoryMax=200M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable i2r-backend >/dev/null 2>&1
+  systemctl restart i2r-backend
+  APP=1
+  echo "앱과 백엔드를 설치했습니다."
+else
+  echo "앱 꾸러미($PKG)가 없어 임시 페이지를 둡니다."
+fi
 
 # ------------------------------------------------------------------
 step "7. Let's Encrypt IP 인증서 (자동 갱신)"
@@ -252,6 +302,14 @@ if [ -f /etc/letsencrypt/live/i2r-ip/fullchain.pem ]; then
   if certbot renew --dry-run --cert-name i2r-ip -q; then ok "인증서 갱신 시험" "통과"; else ok "인증서 갱신 시험" "실패"; fi
 else
   ok "HTTPS" "실패(인증서 없음)"
+fi
+if [ "$APP" = 1 ]; then
+  sleep 3
+  systemctl is-active --quiet i2r-backend && ok "백엔드 서비스" "켜짐" || ok "백엔드 서비스" "꺼짐"
+  c1=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "https://$IP/api/me" || echo 000)
+  c2=$(curl -s -o /dev/null -w '%{http_code}' -m 10 -H "Cookie: i2rk=$ACCESS_KEY" "https://$IP/api/me" || echo 000)
+  [ "$c1" = 401 ] && ok "앱 접속키 없이 거절" "통과" || ok "앱 접속키 없이 거절" "실패($c1)"
+  [ "$c2" = 200 ] && ok "앱 접속키로 접속" "통과" || ok "앱 접속키로 접속" "실패($c2)"
 fi
 systemctl is-active --quiet snap.certbot.renew.timer && ok "갱신 타이머" "켜짐" || ok "갱신 타이머" "꺼짐"
 ok "자동 백업, 점검" "cron 등록"

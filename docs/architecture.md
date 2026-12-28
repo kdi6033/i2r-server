@@ -268,7 +268,7 @@ void loop()  { iot.update(); }   // plc → rules → 시간 → 통신 순서�
 | 3-1 | `aws/README.md`, `aws/CLAUDE.md`, `aws/video-checklist.md` | ✅ 2026-12-28 (초안) |
 | 3-2 | 펌웨어 확인: local 펌웨어의 `mqttUser`/`mqttPass`, 블루투스 긴 `si` | ✅ 2026-12-28 ③ aws 펌웨어를 i2r.link 2.1에서 인증서만 빼 새로 만듦(`aws-0.1.0`, 비공개 `i2r/i2r_server/aws/`). 실제 i2r-03으로 접속, `gs`, 하트비트 확인. 블루투스 긴 `si`는 남음 |
 | 3-3 | 설치 스크립트: 접속 → 스왑, 시간대 → Mosquitto(계정, ACL) → MongoDB → Nginx, 인증서, 자동 갱신 → 웹 → 백업, 보안 업데이트 → 점검 | ✅ 2026-12-28 `aws/install/install.sh`, 웹 빼고. 시험 서버(버지니아 t3.small)에서 점검 모두 통과 |
-| 3-4 | 웹(앱 + 백엔드): 시뮬레이터 화면에서 시작, 여러 보드, MongoDB 기록, [보드 추가], PWA. 동작 기준은 펌웨어 페이지의 i2r-03(i2r.link) 화면, 보드 설정은 보드에 저장 | |
+| 3-4 | 웹(앱 + 백엔드): 시뮬레이터 화면에서 시작, 여러 보드, MongoDB 기록, [보드 추가], PWA. 동작 기준은 펌웨어 페이지의 i2r-03(i2r.link) 화면, 보드 설정은 보드에 저장 | 🛠️ 2026-12-28 1차: `aws/backend/i2r_backend.py`(Python, 우분투 기본 paho·pymongo, SSE), `aws/web/`(빌드 없는 한 파일 PWA: 보드 목록, 입력 상태, 출력, 온습도, 입력 규칙·스케줄·센서 트리거·보정 창, 이름, 기록 그래프, CSV), install.sh 6b. 시험 서버에서 설치 점검, API 14/14, 규칙 넣기·목록·지우기 8/8. [보드 추가](Web Bluetooth), 기록 이름표는 남음 |
 | 3-5 | 보드 `si` 자동 설정 (`setup-board.ps1`에 `server.env` 읽기), 시뮬레이터 `server.env` 옵션 | ✅ 2026-12-28 `setup-board.ps1 -EnvFile` (계정, `e` 칸, ③ 펌웨어 출력 알아보기). 시뮬레이터 옵션은 남음 |
 | 3-6 | 이 저장소 CLAUDE.md에 "AWS 서버 구축해 줘 → `aws/CLAUDE.md`" | |
 | 3-7 | 실제 계정으로 리허설: 영상대로 EC2 → 한 문장 → 보드 연결 → 앱 설치 → 서버 지우기 | |
