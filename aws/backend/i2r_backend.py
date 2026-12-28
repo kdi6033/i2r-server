@@ -12,10 +12,13 @@
 규칙, 스케줄, 센서 트리거, 보정은 보드에 저장된다. 서버는 이름, 기록만 저장한다.
 
 접속키: /api/login?k=<ACCESS_KEY> 가 쿠키를 주고, 다른 /api 는 모두 이 쿠키를 확인한다.
+연결 코드: /api/connect-code 는 보드에 넣을 서버 계정을 한 줄로 준다 (i2r-aws1.<base64url JSON s,p,u,w,g>).
+  펌웨어 페이지(③ 칸)가 이 코드를 풀어 USB나 블루투스로 보드에만 보낸다. 비밀번호가 들어 있어 쿠키가 있을 때만 준다.
 비밀 값(MQTT 비밀번호, 접속키)은 로그에 찍지 않는다.
 
 필요한 것: python3-paho-mqtt, python3-pymongo (우분투 24.04 기본 패키지). 설정은 /etc/i2r/server.env
 """
+import base64
 import hmac
 import json
 import os
@@ -243,6 +246,12 @@ class Api(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True, "server": ENV.get("SERVER", ""), "mqtt": mq.is_connected()})
         if u.path == "/api/devices":
             return self.send(200, all_devices())
+        if u.path == "/api/connect-code":
+            info = {"s": ENV.get("SERVER", ""), "p": int(ENV.get("MQTT_PORT", "1883")),
+                    "u": ENV["MQTT_USER"], "w": ENV["MQTT_PASS"], "g": GROUP}
+            raw = json.dumps(info, separators=(",", ":")).encode()
+            code = "i2r-aws1." + base64.urlsafe_b64encode(raw).decode().rstrip("=")
+            return self.send(200, {"code": code}, headers={"Cache-Control": "no-store"})
         if u.path == "/api/events":
             return self.events()
         if u.path in ("/api/records", "/api/records.csv"):
