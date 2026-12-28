@@ -88,6 +88,8 @@ python test_protocol.py --server test.mosquitto.org --group sim-xxxx --mac 02:..
 
 사용자가 이렇게 말하면 I2R_IoT 예제 `02_PLC_Simulator`를 USB로 연결된 보드에 올립니다. 이 말이 곧 동의이므로 따로 묻지 않고 진행하되, "보드에 있던 프로그램은 지워집니다"를 한 줄로 알립니다.
 
+**먼저 내 아마존 서버가 있는지 봅니다.** `aws/my_server/server.env`가 있으면 사용자가 ③ AWS 서버를 만든 것입니다. 이때 "연결했어", "보드 연결했어", "보드 꽂았어"만 들어도 시뮬레이터 예제가 아니라 [aws/CLAUDE.md](aws/CLAUDE.md) 4장대로 ③ aws 펌웨어와 내 서버 계정을 넣고, "내 아마존 서버에 연결합니다"를 한 줄로 알립니다. 사용자가 시뮬레이터라고 말할 때만 이 장대로 합니다.
+
 1. **보드 종류**: 말하지 않았으면 **i2r-03**(기본). "i2r-02로", "i2r-04로"라고 하면 그 보드.
 2. **포트 찾기**: Windows는 `Get-PnpDevice -Class Ports -PresentOnly`에서 `CH340`이 들어간 COM 포트. 없으면 USB 케이블(충전 전용이 아닌지)과 CH340 드라이버를 안내하고 멈춥니다. 여러 개면 사용자에게 묻습니다.
 3. **arduino-cli**: PATH에 없으면 Arduino IDE 안의 것(`C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe`)을 씁니다. 둘 다 없으면 `winget install -e --id ArduinoSA.CLI`로 설치합니다.
