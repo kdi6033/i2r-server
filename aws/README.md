@@ -107,7 +107,11 @@ Claude가 알려 준 링크를 휴대폰에서 열고:
 
 MongoDB는 보안 때문에 바깥(27017)에서 바로 접속되지 않습니다. **SSH 터널**로 접속합니다. Compass가 키 파일(.pem)로 서버에 들어간 뒤 서버 안에서 MongoDB에 붙는 방식입니다.
 
-1. MongoDB Compass **1.54.1**을 설치합니다: [Windows 설치 파일](https://downloads.mongodb.com/compass/mongodb-compass-1.54.1-win32-x64.exe) (Mac, Linux는 [다운로드 페이지](https://www.mongodb.com/try/download/compass)의 Version에서 1.54.1 선택)
+1. MongoDB Compass **1.54.1**을 설치합니다. 공식 다운로드 페이지에는 최신판만 나오므로 아래 주소에서 받습니다.
+   - [Windows (exe)](https://downloads.mongodb.com/compass/mongodb-compass-1.54.1-win32-x64.exe)
+   - [Mac M1 이후 (dmg)](https://downloads.mongodb.com/compass/mongodb-compass-1.54.1-darwin-arm64.dmg), [Mac 인텔 (dmg)](https://downloads.mongodb.com/compass/mongodb-compass-1.54.1-darwin-x64.dmg)
+   - [Ubuntu (deb)](https://downloads.mongodb.com/compass/mongodb-compass_1.54.1_amd64.deb)
+   - 다른 종류는 [GitHub 1.54.1 릴리스](https://github.com/mongodb-js/compass/releases/tag/v1.54.1) 아래쪽 Assets
    - 설치 뒤 업데이트 안내 창이 뜨면 **Ask me later**를 누릅니다.
    - 톱니바퀴 → **Settings**에서 **Enable automatic updates**를 끄고 저장합니다. 켜 두면 몰래 최신판으로 바뀝니다.
 2. **New Connection**
