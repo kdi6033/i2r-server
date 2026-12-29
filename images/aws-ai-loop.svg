@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="600" rx="24" fill="#f8fafc"/>
+  <text x="500" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#1e293b">내 아마존 AI 서버: 매일 스스로 배우고 보드를 바꿉니다</text>
+
+  <!-- 사람 -->
+  <g filter="url(#sh)"><rect x="30" y="70" width="240" height="150" rx="20" fill="#ffffff" stroke="#e2e8f0"/></g>
+  <circle cx="62" cy="100" r="14" fill="#fef3c7"/><text x="62" y="105" text-anchor="middle" font-size="14" font-weight="700" fill="#b45309">0</text>
+  <text x="86" y="106" font-size="16" font-weight="700" fill="#1e293b">사람이 정함 (처음 한 번)</text>
+  <g font-size="13" fill="#334155">
+    <text x="50" y="140">· 목표 온도 20.0°C</text>
+    <text x="50" y="164">· 허용 범위 ±0.5°C</text>
+    <text x="50" y="188">· 우선순위 절약 ●──○──○ 편안함</text>
+  </g>
+  <text x="50" y="210" font-size="11" fill="#94a3b8">AI는 목표를 바꾸지 않습니다</text>
+
+  <!-- 1 보드 -->
+  <g filter="url(#sh)"><rect x="30" y="270" width="240" height="140" rx="20" fill="#ffffff" stroke="#e2e8f0"/></g>
+  <circle cx="62" cy="300" r="14" fill="#ede9fe"/><text x="62" y="305" text-anchor="middle" font-size="14" font-weight="700" fill="#6d28d9">1</text>
+  <text x="86" y="306" font-size="16" font-weight="700" fill="#1e293b">보드 + 히터</text>
+  <g font-size="13" fill="#334155">
+    <text x="50" y="338">ON 온도 아래로 → 릴레이 켜기</text>
+    <text x="50" y="362">OFF 온도 위로 → 릴레이 끄기</text>
+  </g>
+  <rect x="46" y="374" width="208" height="24" rx="8" fill="#dcfce7"/>
+  <text x="150" y="391" text-anchor="middle" font-size="11.5" fill="#15803d">서버가 멈춰도 보드는 혼자 동작</text>
+
+  <!-- 2 MongoDB -->
+  <g filter="url(#sh)"><rect x="380" y="270" width="240" height="140" rx="20" fill="#ffffff" stroke="#e2e8f0"/></g>
+  <circle cx="412" cy="300" r="14" fill="#dcfce7"/><text x="412" y="305" text-anchor="middle" font-size="14" font-weight="700" fill="#15803d">2</text>
+  <text x="436" y="306" font-size="16" font-weight="700" fill="#1e293b">MongoDB 기록</text>
+  <g font-size="13" fill="#334155">
+    <text x="400" y="338">온도 · 습도 · 입력 · 출력</text>
+    <text x="400" y="362">+ 바깥 온도 (인터넷 기상)</text>
+  </g>
+  <text x="400" y="392" font-size="11.5" fill="#94a3b8">학습에는 최근 하루치를 씀</text>
+
+  <!-- 3 AI -->
+  <g filter="url(#sh)"><rect x="730" y="70" width="240" height="340" rx="20" fill="#ffffff" stroke="#bfdbfe"/></g>
+  <path d="M730,94 a24,24 0 0 1 24,-24 h192 a24,24 0 0 1 24,24 v26 h-240 z" fill="#1d4ed8"/>
+  <text x="850" y="101" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">3  AI (매일 0시 5분)</text>
+  <rect x="746" y="132" width="208" height="92" rx="14" fill="#eff6ff"/>
+  <text x="760" y="154" font-size="13" font-weight="700" fill="#1d4ed8">① 방의 성질 배우기</text>
+  <text x="760" y="176" font-size="12" fill="#334155">에포크로 a, b 찾기 (numpy)</text>
+  <text x="760" y="196" font-size="12" fill="#334155">a 식는 속도 · b 데우는 힘</text>
+  <polyline points="890,214 902,206 914,210 926,198 940,200" fill="none" stroke="#3b82f6" stroke-width="2"/>
+  <line x1="850" y1="227" x2="850" y2="243" stroke="#64748b" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="746" y="248" width="208" height="92" rx="14" fill="#eff6ff"/>
+  <text x="760" y="270" font-size="13" font-weight="700" fill="#1d4ed8">② 가장 좋은 값 고르기</text>
+  <text x="760" y="292" font-size="12" fill="#334155">하루를 시뮬레이션해 점수 J 최소</text>
+  <text x="760" y="312" font-size="12" fill="#334155">J = 켜진 시간 + 편안함(RMSE)</text>
+  <text x="760" y="330" font-size="12" fill="#334155">      + 릴레이 횟수</text>
+  <rect x="746" y="352" width="208" height="44" rx="12" fill="#1d4ed8"/>
+  <text x="850" y="371" text-anchor="middle" font-size="12" fill="#bfdbfe">결과: 온도 숫자 두 개</text>
+  <text x="850" y="389" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">ON 19.6°C · OFF 20.0°C</text>
+
+  <!-- 화살표: 사람 → AI -->
+  <path d="M270,140 H726" stroke="#f59e0b" stroke-width="2.5" fill="none" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+  <text x="498" y="130" text-anchor="middle" font-size="12" fill="#b45309">목표, 범위, 우선순위</text>
+  <!-- 보드 → DB -->
+  <line x1="272" y1="340" x2="376" y2="340" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#ah)"/>
+  <text x="324" y="330" text-anchor="middle" font-size="11.5" fill="#6d28d9">30초마다</text>
+  <!-- DB → AI -->
+  <line x1="622" y1="340" x2="726" y2="340" stroke="#16a34a" stroke-width="2.5" marker-end="url(#ah)"/>
+  <text x="674" y="330" text-anchor="middle" font-size="11.5" fill="#15803d">하루치</text>
+  <!-- AI → 보드 (아래로 돌아옴) -->
+  <path d="M850,412 V470 H150 V414" stroke="#1d4ed8" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+  <rect x="330" y="454" width="340" height="32" rx="16" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="500" y="475" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">4  보드 규칙(bs)에 자동 적용 · 안전 범위 안에서</text>
+
+  <!-- 아래: 앱 AI 탭 -->
+  <rect x="30" y="508" width="940" height="70" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="54" y="537" font-size="14" font-weight="700" fill="#1e293b">앱 AI 탭에서 매일 보는 것</text>
+  <g font-size="12.5" fill="#334155">
+    <text x="54" y="562">손실 그래프 · 예측 vs 실제 온도 · 오늘의 a, b · 바뀐 ON/OFF 온도 · 켜진 시간, RMSE, J의 변화 · [지금 계산] · 자동 적용 끄기</text>
+  </g>
+</svg>
