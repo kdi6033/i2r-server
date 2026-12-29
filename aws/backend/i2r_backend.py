@@ -271,14 +271,18 @@ class Api(BaseHTTPRequestHandler):
                     ts = r["ts"].replace(tzinfo=timezone.utc) if r["ts"].tzinfo is None else r["ts"]
                     out.append([int(ts.timestamp() * 1000), r.get("temp"), r.get("humi"), r.get("in"), r.get("out")])
                 return self.send(200, out)
-            lines = ["time,temp,humi,in1,in2,in3,in4,out1,out2,out3,out4"]
+            # 입출력 칸 수는 기록에 맞춘다 (i2r-02/03 은 4개, i2r-04 는 8개)
+            n_in = max([len(r["in"]) for r in rows if isinstance(r.get("in"), list)] or [4])
+            n_out = max([len(r["out"]) for r in rows if isinstance(r.get("out"), list)] or [4])
+            head = ["time", "temp", "humi"] + [f"in{i + 1}" for i in range(n_in)] + [f"out{i + 1}" for i in range(n_out)]
+            lines = [",".join(head)]
             for r in rows:
                 ts = r["ts"].replace(tzinfo=timezone.utc) if r["ts"].tzinfo is None else r["ts"]
-                ins = (r.get("in") or []) + [""] * 4
-                outs = (r.get("out") or []) + [""] * 4
+                ins = (r.get("in") if isinstance(r.get("in"), list) else []) + [""] * n_in
+                outs = (r.get("out") if isinstance(r.get("out"), list) else []) + [""] * n_out
                 vals = [ts.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S"),
                         "" if r.get("temp") is None else r["temp"],
-                        "" if r.get("humi") is None else r["humi"]] + ins[:4] + outs[:4]
+                        "" if r.get("humi") is None else r["humi"]] + ins[:n_in] + outs[:n_out]
                 lines.append(",".join(str(v) for v in vals))
             name = f"i2r-{mac.replace(':', '')[-4:]}-{hours}h.csv"
             return self.send(200, "\r\n".join(lines) + "\r\n", "text/csv; charset=utf-8",

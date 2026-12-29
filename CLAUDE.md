@@ -175,7 +175,7 @@ standalone이나 local을 쓰는 사용자(보드, `standalone/my_sketches/`, `l
 | `standalone/CLAUDE.md` | 학생 요구를 분석해 standalone으로 프로그램 만드는 순서, 코드 지도 |
 | `standalone/i2r-otto/` | ① Otto 로봇 혼자 동작: `http://otto.local`, i2r.link 로봇 화면의 모든 기능. 설명은 `standalone/i2r-otto/README.md` |
 | `local/` | ② 현장 서버: `i2r-05`(허브, 홈페이지 `page.h`), `i2r-02/03/04`(보드. `#define I2R_BOARD` 한 줄만 다름), `tools/`(MQTT 메시지 보기). 설명은 `local/README.md`, 순서는 10.5장 |
-| `aws/` | ③ 내 아마존 서버 (만드는 중): `README.md`(사용자 설명), `CLAUDE.md`("AWS 서버 구축해 줘" 작업 순서), `video-checklist.md`(영상 촬영용), `install/install.sh`(서버 설치), `install/setup-server.ps1`(PC에서 한 번에 서버 설치·계정 보관·점검·앱 링크), `install/connect-board.ps1`(보드에 펌웨어·Wi-Fi·계정 넣고 확인), `install/check-server.py`, `install/status.sh`(도우미), `backend/i2r_backend.py`(MQTT·MongoDB·API), `web/`(앱, PWA). 사용자 계정과 설치 링크는 `aws/my_server/`(git 제외) |
+| `aws/` | ③ 내 아마존 서버 (만드는 중): `README.md`(사용자 설명), `CLAUDE.md`("AWS 서버 구축해 줘" 작업 순서), `video-checklist.md`(영상 촬영용), `install/install.sh`(서버 설치), `install/setup-server.ps1`(PC에서 한 번에 서버 설치·계정 보관·점검·앱 링크), `install/connect-board.ps1`(보드에 펌웨어·Wi-Fi·계정 넣고 확인), `install/check-server.py`, `install/status.sh`(도우미), `backend/i2r_backend.py`(MQTT·MongoDB·API), `web/`(앱, PWA), `AI.md`(온도 AI 추가 기능 설계, "AI 기능 추가해 줘"). 사용자 계정과 설치 링크는 `aws/my_server/`(git 제외) |
 | `docs/architecture.md` | 라이브러리 층(I2R_IoT, 브리지, I2R_Rules), AWS 기본 설치 결정, 할 일, 결정 기록 |
 | `sim/firmware/` | 가상보드 프로그램 .bin (I2R_IoT 02_PLC_Simulator, i2r-02/03/04)과 `manifest.json`. I2R_IoT, I2R_PLC가 바뀌면 `python sim/firmware/build_firmware.py`로 다시 만들고 커밋 |
 
