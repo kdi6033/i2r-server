@@ -107,9 +107,12 @@ Claude가 알려 준 링크를 휴대폰에서 열고:
 
 MongoDB는 보안 때문에 바깥(27017)에서 바로 접속되지 않습니다. **SSH 터널**로 접속합니다. Compass가 키 파일(.pem)로 서버에 들어간 뒤 서버 안에서 MongoDB에 붙는 방식입니다.
 
-1. [MongoDB Compass](https://www.mongodb.com/products/tools/compass)에서 **New Connection**
-2. URI: `mongodb://127.0.0.1:27017` (내 서버 IP가 아니라 이 주소 그대로)
-3. **Advanced Connection Options → Proxy/SSH → SSH with Identity File**
+1. MongoDB Compass **1.54.1**을 설치합니다: [Windows 설치 파일](https://downloads.mongodb.com/compass/mongodb-compass-1.54.1-win32-x64.exe) (Mac, Linux는 [다운로드 페이지](https://www.mongodb.com/try/download/compass)의 Version에서 1.54.1 선택)
+   - 설치 뒤 업데이트 안내 창이 뜨면 **Ask me later**를 누릅니다.
+   - 톱니바퀴 → **Settings**에서 **Enable automatic updates**를 끄고 저장합니다. 켜 두면 몰래 최신판으로 바뀝니다.
+2. **New Connection**
+3. URI: `mongodb://127.0.0.1:27017` (내 서버 IP가 아니라 이 주소 그대로)
+4. **Advanced Connection Options → Proxy/SSH → SSH with Identity File**
 
 | 칸 | 값 |
 |---|---|
@@ -119,8 +122,15 @@ MongoDB는 보안 때문에 바깥(27017)에서 바로 접속되지 않습니다
 | SSH Identity File | 내려받은 키 파일(.pem) |
 | SSH Passphrase | 비워 둠 |
 
-4. **Name**(연결 이름)은 내 서버 IP처럼 알아보기 쉽게 적습니다. `test.i2r.link` 같은 i2r.link 이름은 쓰지 마세요. i2r.link는 i2r 회사 서버라 내 서버와 상관없습니다.
-5. **Save & Connect**
+5. **Name**(연결 이름)은 내 서버 IP처럼 알아보기 쉽게 적습니다. `test.i2r.link` 같은 i2r.link 이름은 쓰지 마세요. i2r.link는 i2r 회사 서버라 내 서버와 상관없습니다.
+6. **Save & Connect**
+
+**왜 1.54.1인가요?** (2026-12-29 확인)
+- Compass가 12월 28일 1.55.0으로 저절로 업데이트된 뒤, Windows PC에서 연결을 누르자마자 **"The RPC port closed"** 가 나며 실패했습니다.
+- Compass 로그에는 연결을 시작하고 0.1초 만에 "Child process crashed (Compass data-service)"가 찍혔습니다. Compass 안에서 접속을 맡은 작업이 꺼진 것으로, 서버까지 아예 나가지 않았습니다.
+- 서버, 키 파일, 네트워크는 정상이었습니다. SSH 방식과 PC 터널 방식 모두 1.55.0에서는 똑같이 실패했고, 같은 PC에서 1.54.1로 되돌리자 바로 연결됐습니다. 그 PC는 1.54.1로 12월 17일부터 문제없이 쓰고 있었습니다.
+- 확인한 PC는 Windows 11 시험판(빌드 26300) 한 대입니다. 다른 PC에서는 1.55.0이 될 수도 있지만, 되는 것이 확인된 1.54.1을 기준으로 안내합니다.
+- 나중에 새 버전이 나오면 한 번 시험해 보고, 연결이 되면 이 안내를 그 버전으로 바꿉니다.
 
 - "TLS/SSL is disabled" 경고는 무시해도 됩니다. SSH 터널이 통신을 암호화합니다.
 - MongoDB 아이디, 비밀번호는 없습니다 (서버 안에서만 열려 있기 때문).
