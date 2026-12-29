@@ -98,6 +98,62 @@ Claude가 알려 준 링크를 휴대폰에서 열고:
 - 앱에서 그래프로 보고 CSV로 내려받습니다 (엑셀, 과제용).
 - 요금 없이 Claude Code에 "내 서버 데이터 요약해 줘"라고 말해도 됩니다.
 
+## 내 서버 들여다보기
+
+설치가 끝나면 Claude가 내 서버 정보를 `aws/my_server/server.env`에 저장해 둡니다 (메모장으로 열림). 이 파일에는 비밀번호가 있으니 남에게 보내거나 채팅에 붙여 넣지 마세요.
+
+### 데이터베이스 (MongoDB Compass)
+
+MongoDB는 보안 때문에 바깥(27017)에서 바로 접속되지 않습니다. **SSH 터널**로 접속합니다. Compass가 키 파일(.pem)로 서버에 들어간 뒤 서버 안에서 MongoDB에 붙는 방식입니다.
+
+1. [MongoDB Compass](https://www.mongodb.com/products/tools/compass)에서 **New Connection**
+2. URI: `mongodb://127.0.0.1:27017` (내 서버 IP가 아니라 이 주소 그대로)
+3. **Advanced Connection Options → Proxy/SSH → SSH with Identity File**
+
+| 칸 | 값 |
+|---|---|
+| SSH Hostname | 내 서버 고정 IP |
+| SSH Port | `22` |
+| SSH Username | `ubuntu` |
+| SSH Identity File | 내려받은 키 파일(.pem) |
+| SSH Passphrase | 비워 둠 |
+
+4. **Name**(연결 이름)은 내 서버 IP처럼 알아보기 쉽게 적습니다. `test.i2r.link` 같은 i2r.link 이름은 쓰지 마세요. i2r.link는 i2r 회사 서버라 내 서버와 상관없습니다.
+5. **Save & Connect**
+
+- "TLS/SSL is disabled" 경고는 무시해도 됩니다. SSH 터널이 통신을 암호화합니다.
+- MongoDB 아이디, 비밀번호는 없습니다 (서버 안에서만 열려 있기 때문).
+- 처음에는 admin, config, local만 보입니다. i2r 데이터는 보드가 연결되면 생깁니다.
+
+### MQTT 메시지 (MQTT Explorer)
+
+| 칸 | 값 |
+|---|---|
+| Host | 내 서버 고정 IP |
+| Port | `1883` |
+| Username | `server.env`의 `MQTT_USER` |
+| Password | `server.env`의 `MQTT_PASS` |
+| 구독 토픽 (Advanced) | `i2r/<server.env의 GROUP>/#` |
+
+- 아이디 없이 접속하면 거절되는 것이 정상입니다.
+- 이 계정은 내 그룹 토픽만 보고 보낼 수 있습니다.
+
+## 보안에 대해
+
+- 보드와 서버는 1883 포트로 통신하고, Claude가 만든 아이디와 비밀번호가 있어야 접속됩니다. 남이 내 보드를 켜고 끌 수 없습니다.
+- 휴대폰 앱과 서버는 HTTPS(암호화)로 통신합니다. 인증서는 서버가 스스로 갱신합니다.
+- 더 강한 보안(8883 암호화, 도메인, 보드마다 다른 계정)은 고급 과정에서 다룹니다.
+
+## Claude 없이 설치하려면
+
+펌웨어는 https://kdi.i2r.link/firmware 의 **③ 아마존(AWS)** 칸에 있습니다. 모든 사람이 같은 펌웨어를 받고, 내 서버 정보는 설치한 뒤에 넣습니다.
+1. 보드(i2r-02/03/04) 카드를 골라 [펌웨어 설치]
+2. 내 서버 앱(`https://<내 서버 IP>`) 첫 화면의 **[🔗 보드 연결 코드]** → [복사]. 코드는 `i2r-aws1.`로 시작하는 한 줄입니다.
+3. 펌웨어 페이지 설치 창의 Wi-Fi(SSID, PW)와 **연결 코드** 칸을 채우고 설치합니다 (설치가 끝나면 USB로 바로 보냄). 이미 설치했으면 [설정만 다시 보내기]를 COM 포트나 블루투스로 누릅니다. 코드는 브라우저에서 보드로만 가고 어디에도 저장되지 않습니다.
+4. 보드가 내 서버 앱에 자동으로 나타납니다.
+
+연결 코드에는 내 서버 비밀번호가 들어 있습니다. 남에게 보내지 마세요.
+
 ## 내 아마존 AI 서버 (만드는 중)
 
 > 📝 설계가 끝나 곧 만들 예정입니다. 자세한 설계는 [AI.md](AI.md)에 있습니다.
@@ -193,62 +249,6 @@ AI는 에포크마다 a, b를 조금씩 고쳐서, 예측한 온도가 실제 �
 
 - 대화형 AI: 기본은 Google Gemini 무료 등급(학습용), 원하면 Claude API(요금은 사용한 만큼). "지난주 온도 어땠어?", "밤 10시 이후 30도 넘으면 팬 켜 줘" 같은 말을 알아듣습니다. 말로 만든 규칙은 내가 [예]를 눌러야 보드에 들어갑니다.
 - 문 열림 알림: 센서 없이도, AI 예측보다 온도가 갑자기 많이 떨어지면 "문이 열린 것 같아요"라고 알립니다.
-
-## 내 서버 들여다보기
-
-설치가 끝나면 Claude가 내 서버 정보를 `aws/my_server/server.env`에 저장해 둡니다 (메모장으로 열림). 이 파일에는 비밀번호가 있으니 남에게 보내거나 채팅에 붙여 넣지 마세요.
-
-### 데이터베이스 (MongoDB Compass)
-
-MongoDB는 보안 때문에 바깥(27017)에서 바로 접속되지 않습니다. **SSH 터널**로 접속합니다. Compass가 키 파일(.pem)로 서버에 들어간 뒤 서버 안에서 MongoDB에 붙는 방식입니다.
-
-1. [MongoDB Compass](https://www.mongodb.com/products/tools/compass)에서 **New Connection**
-2. URI: `mongodb://127.0.0.1:27017` (내 서버 IP가 아니라 이 주소 그대로)
-3. **Advanced Connection Options → Proxy/SSH → SSH with Identity File**
-
-| 칸 | 값 |
-|---|---|
-| SSH Hostname | 내 서버 고정 IP |
-| SSH Port | `22` |
-| SSH Username | `ubuntu` |
-| SSH Identity File | 내려받은 키 파일(.pem) |
-| SSH Passphrase | 비워 둠 |
-
-4. **Name**(연결 이름)은 내 서버 IP처럼 알아보기 쉽게 적습니다. `test.i2r.link` 같은 i2r.link 이름은 쓰지 마세요. i2r.link는 i2r 회사 서버라 내 서버와 상관없습니다.
-5. **Save & Connect**
-
-- "TLS/SSL is disabled" 경고는 무시해도 됩니다. SSH 터널이 통신을 암호화합니다.
-- MongoDB 아이디, 비밀번호는 없습니다 (서버 안에서만 열려 있기 때문).
-- 처음에는 admin, config, local만 보입니다. i2r 데이터는 보드가 연결되면 생깁니다.
-
-### MQTT 메시지 (MQTT Explorer)
-
-| 칸 | 값 |
-|---|---|
-| Host | 내 서버 고정 IP |
-| Port | `1883` |
-| Username | `server.env`의 `MQTT_USER` |
-| Password | `server.env`의 `MQTT_PASS` |
-| 구독 토픽 (Advanced) | `i2r/<server.env의 GROUP>/#` |
-
-- 아이디 없이 접속하면 거절되는 것이 정상입니다.
-- 이 계정은 내 그룹 토픽만 보고 보낼 수 있습니다.
-
-## 보안에 대해
-
-- 보드와 서버는 1883 포트로 통신하고, Claude가 만든 아이디와 비밀번호가 있어야 접속됩니다. 남이 내 보드를 켜고 끌 수 없습니다.
-- 휴대폰 앱과 서버는 HTTPS(암호화)로 통신합니다. 인증서는 서버가 스스로 갱신합니다.
-- 더 강한 보안(8883 암호화, 도메인, 보드마다 다른 계정)은 고급 과정에서 다룹니다.
-
-## Claude 없이 설치하려면
-
-펌웨어는 https://kdi.i2r.link/firmware 의 **③ 아마존(AWS)** 칸에 있습니다. 모든 사람이 같은 펌웨어를 받고, 내 서버 정보는 설치한 뒤에 넣습니다.
-1. 보드(i2r-02/03/04) 카드를 골라 [펌웨어 설치]
-2. 내 서버 앱(`https://<내 서버 IP>`) 첫 화면의 **[🔗 보드 연결 코드]** → [복사]. 코드는 `i2r-aws1.`로 시작하는 한 줄입니다.
-3. 펌웨어 페이지 설치 창의 Wi-Fi(SSID, PW)와 **연결 코드** 칸을 채우고 설치합니다 (설치가 끝나면 USB로 바로 보냄). 이미 설치했으면 [설정만 다시 보내기]를 COM 포트나 블루투스로 누릅니다. 코드는 브라우저에서 보드로만 가고 어디에도 저장되지 않습니다.
-4. 보드가 내 서버 앱에 자동으로 나타납니다.
-
-연결 코드에는 내 서버 비밀번호가 들어 있습니다. 남에게 보내지 마세요.
 
 ## 고급 과정: 8883 암호화로 바꾸기 (설명)
 
