@@ -29,9 +29,12 @@ main{max-width:860px;margin:0 auto;padding:28px 16px 40px}
 .dev .meta{color:var(--sub);font-size:13px;margin-top:3px}
 .dot{width:12px;height:12px;border-radius:50%;background:#cbd5e1;flex:none}
 .dot.on{background:var(--green);box-shadow:0 0 0 4px #dcfce7}
-.mini{display:flex;gap:5px;margin-left:auto}
+.mini{display:flex;flex-direction:column;align-items:flex-end;gap:5px;margin-left:auto}
+.mini div{display:flex;gap:5px}
 .mini span{width:14px;height:14px;border-radius:5px;background:#e2e8f0}
 .mini span.on{background:var(--blue)}
+.mini .mi span{border-radius:50%}
+.mini .mi span.on{background:var(--red)}
 .grid4{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:16px}
 .io{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;border-radius:16px;background:#f8fafc;border:1px solid #f1f5f9;cursor:pointer}
 .io .nm{font-size:.95rem;font-weight:500;text-align:center;color:#475569}
@@ -180,7 +183,9 @@ function renderList() {
     <div class="card dev" data-mac="${d.mac}"><span class="dot ${d.online ? 'on' : ''}"></span>
       <div><div class="nm">${esc(devName(d))}</div>
       <div class="meta">${esc(d.type)} · ${d.online ? '연결됨' : '꺼짐'}${d.state && d.state.temp != null ? ` · ${d.state.temp}°C ${d.state.humi ?? ''}%` : ''}</div></div>
-      <div class="mini">${(d.state.out || []).map(v => `<span class="${v ? 'on' : ''}"></span>`).join('')}</div></div>`).join('')
+      <div class="mini">
+        <div class="mi" title="입력">${(d.state.in || []).map(v => `<span class="${v ? 'on' : ''}"></span>`).join('')}</div>
+        <div class="mo" title="출력">${(d.state.out || []).map(v => `<span class="${v ? 'on' : ''}"></span>`).join('')}</div></div></div>`).join('')
     : `<div class="card empty">아직 연결된 보드가 없습니다.<br>보드를 PC에 USB로 꽂고 Claude에게<br><b>"보드 연결했어"</b>라고 말해 주세요.<br>Claude 없이 하려면 아래 <b>[보드 연결 코드]</b>를 누르세요.<br>연결되면 여기에 저절로 나타납니다.</div>`)
     + `<div class="row" style="justify-content:center;margin-top:4px"><button class="b" id="ccode">🔗 보드 연결 코드</button></div>`;
   document.querySelectorAll('.dev').forEach(e => e.onclick = () => location.hash = 'd/' + e.dataset.mac);
