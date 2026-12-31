@@ -152,7 +152,9 @@ def on_message(c, userdata, msg):
         log("새 보드 자동 등록", mac, d.get("t", ""))
         c.publish(TOPIC_IN, json.dumps({"c": "gs", "m": mac}))  # 버전을 알아 둔다
     if is_status:
-        rec = {"ts": now, "mac": mac, "in": d.get("in"), "out": d.get("out")}
+        # ts 는 MongoDB 날짜라 늘 UTC (조회, 자동 삭제용). kst 는 사람이 보는 한국 시간
+        rec = {"ts": now, "kst": now.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S"),
+               "mac": mac, "in": d.get("in"), "out": d.get("out")}
         for k in ("temp", "humi", "voltAdc", "voltBat"):
             if isinstance(d.get(k), (int, float)):
                 rec[k] = d[k]
