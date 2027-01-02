@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="480" viewBox="0 0 900 480" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+<rect width="900" height="480" rx="24" fill="#f8fafc"/>
+<text x="450" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#1e293b">수렴과 발산: 한 걸음의 크기가 가른다 (로그 눈금)</text>
+<path d="M140,110H800" stroke="#e2e8f0"/><text x="130" y="115" text-anchor="end" font-size="13" fill="#64748b">10,000</text>
+<path d="M140,180H800" stroke="#e2e8f0"/><text x="130" y="185" text-anchor="end" font-size="13" fill="#64748b">100</text>
+<path d="M140,250H800" stroke="#94a3b8"/><text x="130" y="255" text-anchor="end" font-size="13" fill="#64748b">1</text>
+<path d="M140,320H800" stroke="#e2e8f0"/><text x="130" y="325" text-anchor="end" font-size="13" fill="#64748b">0.01</text>
+<path d="M140,390H800" stroke="#e2e8f0"/><text x="130" y="395" text-anchor="end" font-size="13" fill="#64748b">0.0001</text>
+<path d="M140,75V410H808" stroke="#94a3b8" stroke-width="1.5" fill="none"/>
+<text x="140" y="430" text-anchor="middle" font-size="13" fill="#64748b">0</text><text x="250" y="430" text-anchor="middle" font-size="13" fill="#64748b">5</text><text x="360" y="430" text-anchor="middle" font-size="13" fill="#64748b">10</text><text x="470" y="430" text-anchor="middle" font-size="13" fill="#64748b">15</text><text x="580" y="430" text-anchor="middle" font-size="13" fill="#64748b">20</text><text x="690" y="430" text-anchor="middle" font-size="13" fill="#64748b">25</text><text x="800" y="430" text-anchor="middle" font-size="13" fill="#64748b">30</text><text x="470" y="456" text-anchor="middle" font-size="14" fill="#64748b">에포크 (반복 횟수)</text><text x="140" y="66" text-anchor="middle" font-size="14" fill="#64748b">오차 비율</text>
+<polyline points="140.0,250.0 162.0,256.8 184.0,263.6 206.0,270.4 228.0,277.1 250.0,283.9 272.0,290.7 294.0,297.5 316.0,304.3 338.0,311.1 360.0,317.8 382.0,324.6 404.0,331.4 426.0,338.2 448.0,345.0 470.0,351.8 492.0,358.5 514.0,365.3 536.0,372.1 558.0,378.9 580.0,385.7 602.0,392.5" fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round"/>
+<polyline points="140.0,250.0 162.0,250.0 184.0,250.0 206.0,250.0 228.0,250.0 250.0,250.0 272.0,250.0 294.0,250.0 316.0,250.0 338.0,250.0 360.0,250.0 382.0,250.0 404.0,250.0 426.0,250.0 448.0,250.0 470.0,250.0 492.0,250.0 514.0,250.0 536.0,250.0 558.0,250.0 580.0,250.0 602.0,250.0 624.0,250.0 646.0,250.0 668.0,250.0 690.0,250.0 712.0,250.0 734.0,250.0 756.0,250.0 778.0,250.0 800.0,250.0" fill="none" stroke="#b45309" stroke-width="3.5" stroke-linecap="round"/>
+<polyline points="140.0,250.0 162.0,244.5 184.0,238.9 206.0,233.4 228.0,227.8 250.0,222.3 272.0,216.7 294.0,211.2 316.0,205.7 338.0,200.1 360.0,194.6 382.0,189.0 404.0,183.5 426.0,177.9 448.0,172.4 470.0,166.9 492.0,161.3 514.0,155.8 536.0,150.2 558.0,144.7 580.0,139.1 602.0,133.6 624.0,128.1 646.0,122.5 668.0,117.0 690.0,111.4 712.0,105.9 734.0,100.3 756.0,94.8" fill="none" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round"/>
+<text x="294" y="147" font-size="15" font-weight="700" fill="#dc2626">학습률 1.1: 발산 (오차가 커짐)</text>
+<text x="558" y="274" font-size="15" font-weight="700" fill="#b45309">학습률 1.0: 제자리에서 왔다 갔다</text>
+<text x="514" y="352" font-size="15" font-weight="700" fill="#2563eb">학습률 0.1: 수렴 (오차가 줄어듦)</text>
+</svg>

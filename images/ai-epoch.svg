@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="470" viewBox="0 0 900 470" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+<rect width="900" height="470" rx="24" fill="#f8fafc"/>
+<text x="450" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#1e293b">x = 100에서 출발해 바닥으로 한 걸음씩</text>
+<path d="M90,390H830M300,410V70" stroke="#94a3b8" stroke-width="1.5" fill="none"/>
+<text x="842" y="395" font-size="16" fill="#64748b">x</text><text x="294" y="64" text-anchor="end" font-size="16" fill="#64748b">y</text>
+<text x="300.0" y="412" text-anchor="middle" font-size="13" fill="#64748b"></text><text x="392.0" y="412" text-anchor="middle" font-size="13" fill="#64748b">20</text><text x="484.0" y="412" text-anchor="middle" font-size="13" fill="#64748b">40</text><text x="576.0" y="412" text-anchor="middle" font-size="13" fill="#64748b">60</text><text x="668.0" y="412" text-anchor="middle" font-size="13" fill="#64748b">80</text><text x="760.0" y="412" text-anchor="middle" font-size="13" fill="#64748b">100</text><polyline points="106.8,338.8 116.0,343.6 125.2,348.1 134.4,352.4 143.6,356.5 152.8,360.3 162.0,363.9 171.2,367.3 180.4,370.4 189.6,373.3 198.8,376.0 208.0,378.4 217.2,380.6 226.4,382.6 235.6,384.3 244.8,385.8 254.0,387.1 263.2,388.1 272.4,389.0 281.6,389.5 290.8,389.9 300.0,390.0 309.2,389.9 318.4,389.5 327.6,389.0 336.8,388.1 346.0,387.1 355.2,385.8 364.4,384.3 373.6,382.6 382.8,380.6 392.0,378.4 401.2,376.0 410.4,373.3 419.6,370.4 428.8,367.3 438.0,363.9 447.2,360.3 456.4,356.5 465.6,352.4 474.8,348.1 484.0,343.6 493.2,338.8 502.4,333.9 511.6,328.6 520.8,323.2 530.0,317.5 539.2,311.6 548.4,305.4 557.6,299.1 566.8,292.4 576.0,285.6 585.2,278.5 594.4,271.2 603.6,263.7 612.8,255.9 622.0,247.9 631.2,239.7 640.4,231.2 649.6,222.5 658.8,213.6 668.0,204.4 677.2,195.0 686.4,185.4 695.6,175.5 704.8,165.4 714.0,155.1 723.2,144.5 732.4,133.8 741.6,122.7 750.8,111.5 760.0,100.0 769.2,88.3" fill="none" stroke="#3b82f6" stroke-width="4" stroke-linecap="round"/>
+<polyline points="760.0,100.0 668.0,204.4 594.4,271.2 535.5,314.0 488.4,341.3 450.7,358.9 420.6,370.1 396.5,377.2" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="5 4"/>
+<circle cx="760.0" cy="100.0" r="7" fill="#f59e0b"/>
+<circle cx="668.0" cy="204.4" r="7" fill="#f59e0b"/>
+<circle cx="594.4" cy="271.2" r="7" fill="#f59e0b"/>
+<circle cx="535.5" cy="314.0" r="7" fill="#f59e0b"/>
+<circle cx="488.4" cy="341.3" r="7" fill="#f59e0b"/>
+<circle cx="450.7" cy="358.9" r="7" fill="#f59e0b"/>
+<circle cx="420.6" cy="370.1" r="7" fill="#f59e0b"/>
+<circle cx="396.5" cy="377.2" r="7" fill="#f59e0b"/>
+<circle cx="377.2" cy="381.8" r="7" fill="#f59e0b"/>
+<circle cx="361.7" cy="384.8" r="7" fill="#f59e0b"/>
+<circle cx="349.4" cy="386.7" r="7" fill="#f59e0b"/>
+<circle cx="305.3" cy="390.0" r="7" fill="#dc2626"/>
+<text x="744" y="104" text-anchor="end" font-size="15" font-weight="700" fill="#b45309">출발 x = 100</text>
+<text x="652" y="196" text-anchor="end" font-size="15" font-weight="700" fill="#b45309">1번 x = 80</text>
+<text x="578" y="263" text-anchor="end" font-size="15" font-weight="700" fill="#b45309">2번 x = 64</text>
+<text x="520" y="306" text-anchor="end" font-size="15" font-weight="700" fill="#b45309">3번 x = 51.2</text>
+<text x="790" y="200" text-anchor="start" font-size="17" font-weight="700" fill="#2563eb">y = x²</text>
+<text x="450" y="450" text-anchor="middle" font-size="16" font-weight="700" fill="#dc2626">20번 반복하면 x = 1.15, 바닥(x = 0)에 거의 도착</text>
+</svg>

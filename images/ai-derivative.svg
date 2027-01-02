@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="470" viewBox="0 0 900 470" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+<rect width="900" height="470" rx="24" fill="#f8fafc"/>
+<text x="450" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#1e293b">바닥에서는 기울기가 0입니다</text>
+<path d="M90,390H810M450,410V70" stroke="#94a3b8" stroke-width="1.5" fill="none"/>
+<text x="822" y="395" font-size="16" fill="#64748b">x</text><text x="444" y="64" text-anchor="end" font-size="16" fill="#64748b">y</text>
+<text x="180" y="412" text-anchor="middle" font-size="13" fill="#64748b">-2</text><text x="315" y="412" text-anchor="middle" font-size="13" fill="#64748b">-1</text><text x="585" y="412" text-anchor="middle" font-size="13" fill="#64748b">1</text><text x="720" y="412" text-anchor="middle" font-size="13" fill="#64748b">2</text><polyline points="173.2,87.4 180.0,102.0 186.8,116.2 193.5,130.1 200.2,143.6 207.0,156.7 213.8,169.5 220.5,181.9 227.2,194.0 234.0,205.7 240.8,217.0 247.5,228.0 254.2,238.6 261.0,248.9 267.8,258.8 274.5,268.3 281.2,277.5 288.0,286.3 294.8,294.8 301.5,302.9 308.2,310.6 315.0,318.0 321.8,325.0 328.5,331.7 335.2,338.0 342.0,343.9 348.8,349.5 355.5,354.7 362.2,359.6 369.0,364.1 375.8,368.2 382.5,372.0 389.2,375.4 396.0,378.5 402.8,381.2 409.5,383.5 416.2,385.5 423.0,387.1 429.8,388.4 436.5,389.3 443.2,389.8 450.0,390.0 456.8,389.8 463.5,389.3 470.2,388.4 477.0,387.1 483.8,385.5 490.5,383.5 497.2,381.2 504.0,378.5 510.8,375.4 517.5,372.0 524.2,368.2 531.0,364.1 537.8,359.6 544.5,354.7 551.2,349.5 558.0,343.9 564.8,338.0 571.5,331.7 578.2,325.0 585.0,318.0 591.8,310.6 598.5,302.9 605.2,294.8 612.0,286.3 618.8,277.5 625.5,268.3 632.2,258.8 639.0,248.9 645.8,238.6 652.5,228.0 659.2,217.0 666.0,205.7 672.8,194.0 679.5,181.9 686.2,169.5 693.0,156.7 699.8,143.6 706.5,130.1 713.2,116.2 720.0,102.0 726.8,87.4" fill="none" stroke="#3b82f6" stroke-width="4" stroke-linecap="round"/>
+<text x="738" y="102" font-size="17" font-weight="700" fill="#2563eb">y = x²</text>
+<path d="M180.0,120.0L315.0,336.0" stroke="#f59e0b" stroke-width="3"/><circle cx="247.5" cy="228.0" r="7" fill="#f59e0b"/>
+<path d="M585.0,336.0L720.0,120.0" stroke="#f59e0b" stroke-width="3"/><circle cx="652.5" cy="228.0" r="7" fill="#f59e0b"/>
+<path d="M328.5,390.0L571.5,390.0" stroke="#dc2626" stroke-width="3"/><circle cx="450.0" cy="390.0" r="7" fill="#dc2626"/>
+<text x="223.5" y="250.0" text-anchor="end" font-size="15" font-weight="700" fill="#b45309">기울기 -3 (내려가는 중)</text>
+<text x="676.5" y="250.0" text-anchor="start" font-size="15" font-weight="700" fill="#b45309">기울기 +3 (올라가는 중)</text>
+<text x="450" y="442" text-anchor="middle" font-size="16" font-weight="700" fill="#dc2626">기울기 0 → 여기가 가장 낮은 곳 (x = 0)</text>
+</svg>

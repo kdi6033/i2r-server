@@ -46,7 +46,7 @@
   <!-- 3 AI -->
   <g filter="url(#sh)"><rect x="730" y="70" width="240" height="340" rx="20" fill="#ffffff" stroke="#bfdbfe"/></g>
   <path d="M730,94 a24,24 0 0 1 24,-24 h192 a24,24 0 0 1 24,24 v26 h-240 z" fill="#1d4ed8"/>
-  <text x="850" y="101" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">3  AI (매일 0시 5분)</text>
+  <text x="850" y="101" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">3  AI (하루 4번 배움)</text>
   <rect x="746" y="132" width="208" height="92" rx="14" fill="#eff6ff"/>
   <text x="760" y="154" font-size="13" font-weight="700" fill="#1d4ed8">① 방의 성질 배우기</text>
   <text x="760" y="176" font-size="12" fill="#334155">에포크로 a, b 찾기 (numpy)</text>
@@ -74,7 +74,7 @@
   <!-- AI → 보드 (아래로 돌아옴) -->
   <path d="M850,412 V470 H150 V414" stroke="#1d4ed8" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
   <rect x="330" y="454" width="340" height="32" rx="16" fill="#ffffff" stroke="#bfdbfe"/>
-  <text x="500" y="475" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">4  보드 규칙(bs)에 자동 적용 · 안전 범위 안에서</text>
+  <text x="500" y="475" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">4  매일 0시 5분에 한 번, 보드 규칙(bs)에 자동 적용</text>
 
   <!-- 아래: 앱 AI 탭 -->
   <rect x="30" y="508" width="940" height="70" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
