@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0 0 900 500" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+  <rect width="900" height="500" rx="24" fill="#f8fafc"/>
+  <text x="450" y="44" text-anchor="middle" font-size="22" font-weight="700" fill="#1e293b">i2r-03에 히터 연결하기</text>
+
+  <!-- 전선 -->
+  <g fill="none" stroke-width="7" stroke-linejoin="round">
+    <path d="M180,325 H450 V240" stroke="#92400e"/>
+    <path d="M525,240 V325 H700" stroke="#92400e"/>
+    <path d="M180,375 H700" stroke="#2563eb"/>
+    <path d="M180,425 H700" stroke="#16a34a"/>
+  </g>
+
+  <!-- 보드 -->
+  <rect x="270" y="75" width="360" height="165" rx="14" fill="#166534"/>
+  <text x="290" y="108" font-size="19" font-weight="700" fill="#ffffff">i2r-03 보드</text>
+  <rect x="490" y="88" width="120" height="32" rx="8" fill="#1d4ed8"/>
+  <text x="550" y="109" text-anchor="middle" font-size="14" fill="#ffffff">온습도 센서</text>
+  <rect x="335" y="130" width="230" height="82" rx="8" fill="#f59e0b"/>
+  <text x="450" y="153" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">출력 4 (30A)</text>
+  <path d="M525,212 V190 L458,170 M450,212 V190 M375,212 V190" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+  <g fill="#0f172a"><circle cx="375" cy="190" r="5"/><circle cx="450" cy="190" r="5"/><circle cx="525" cy="190" r="5"/></g>
+  <rect x="343" y="212" width="64" height="28" fill="#e2e8f0"/><rect x="418" y="212" width="64" height="28" fill="#bbf7d0"/><rect x="493" y="212" width="64" height="28" fill="#bbf7d0"/>
+  <g font-size="14" font-weight="700" text-anchor="middle"><text x="375" y="231" fill="#64748b">NC4</text><text x="450" y="231" fill="#0f172a">NO4</text><text x="525" y="231" fill="#0f172a">COM4</text></g>
+  <text x="375" y="262" text-anchor="middle" font-size="13" fill="#64748b">비워 둠</text>
+
+  <!-- 220V -->
+  <rect x="40" y="290" width="140" height="170" rx="14" fill="#ffffff" stroke="#b91c1c" stroke-width="2.5"/>
+  <text x="95" y="382" text-anchor="middle" font-size="19" font-weight="700" fill="#b91c1c">AC 220V</text>
+  <g font-size="15" font-weight="700" text-anchor="end"><text x="172" y="330" fill="#92400e">L</text><text x="172" y="380" fill="#2563eb">N</text><text x="172" y="430" fill="#15803d">접지</text></g>
+
+  <!-- 히터 -->
+  <rect x="700" y="290" width="160" height="170" rx="14" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/>
+  <text x="780" y="368" text-anchor="middle" font-size="20" font-weight="700" fill="#c2410c">PTC 히터</text>
+  <text x="780" y="394" text-anchor="middle" font-size="14" fill="#475569">1500W (추정)</text>
+
+  <g font-size="14" font-weight="700" text-anchor="middle">
+    <text x="290" y="312" fill="#92400e">보드로</text>
+    <text x="612" y="312" fill="#92400e">히터로</text>
+    <text x="450" y="364" fill="#2563eb">바로 연결</text>
+    <text x="450" y="414" fill="#15803d">바로 연결</text>
+  </g>
+  <text x="450" y="484" text-anchor="middle" font-size="14" font-weight="700" fill="#b91c1c">배선할 때는 꼭 220V 전원을 먼저 끊으세요</text>
+</svg>
