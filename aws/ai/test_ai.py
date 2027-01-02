@@ -244,6 +244,20 @@ def test_cold():
           f"{min(late):.1f}~{max(late):.1f}°C, 알림 {len(w.notes)}번")
 
 
+def test_long():
+    """10일. 처음 추정(b 0.050)이 틀렸고(진짜 0.036), 5일째 단열이 나빠진다. 끝까지 멈추지 않아야 한다"""
+    w = World(a=0.0008, b=0.036)
+    w.go(5 / 60)
+    ai.start_job(w.cfg, w.store, w.link, w.clock.t)
+    w.day(4)
+    w.a = 0.0012
+    w.day(6)
+    last = w.trace[-2 * 17280:]
+    d = w.store.days[-1]
+    check("10일: 틀린 추정, 방이 바뀜에도 계속 동작", not w.notes and min(last) > 19.3 and d["applied"],
+          f"알림 {len(w.notes)}번, 마지막 이틀 {min(last):.1f}~{max(last):.1f}°C, a {d['w'][0]:.5f} b {d['w'][1]:.4f}")
+
+
 def test_window():
     """창문이 열림: 목표에 못 닿음 -> 3번 걸리면 멈추고 알린다"""
     w = World(a=0.004, outside=lambda t: 0.0 * np.asarray(t))
@@ -354,7 +368,7 @@ if __name__ == "__main__":
     else:
         ai.log = lambda *a: None
         t0 = real_time.time()
-        for f in (test_main, test_cold, test_window, test_hold, test_bad, test_pref, test_weather):
+        for f in (test_main, test_cold, test_long, test_window, test_hold, test_bad, test_pref, test_weather):
             f()
         print(f"({real_time.time() - t0:.0f}초)")
     print(f"결과: {sum(RESULT)}/{len(RESULT)} 통과")

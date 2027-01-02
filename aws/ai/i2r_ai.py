@@ -394,7 +394,7 @@ class Guard:
     """제어 하나를 지켜본다. 보드의 규칙만으로 부족한 것을 서버가 채운다.
       - 30분 제한에 걸려 꺼졌으면 5분 쉬고 다시 켠다
       - 켜는 규칙이 다시 실행되면 보드의 30분 타이머가 늘어나므로, 30분을 넘으면 서버가 끈다
-      - 제한에 3번 이어서 걸리는 동안 값이 나아지지 않으면 끄고 알린다 (사람이 start 로 다시 시작)
+      - 제한에 3번 이어서 걸리는 동안 켜는 값에도 못 미치고 나아지지 않으면 끄고 알린다 (사람이 start 로 다시 시작)
     """
     GRACE = 30      # 기록이 늦게 오는 것을 봐 주는 시간 (초)
 
@@ -424,8 +424,8 @@ class Guard:
         elif on != self.on:
             if self.on and not reached and now - self.since >= lim["max_on"] * 60 - self.GRACE:
                 self.limited = True
-                # 추운 날 천천히 오르는 것은 정상. 0.1 도 나아지지 않았을 때만 이어서 센다
-                better = self.best is None or s * (value - self.best) >= 0.1
+                # 추운 날 천천히 오르거나, 켜는 값 위에서 버티는 것은 정상이라 세지 않는다
+                better = self.best is None or s * (value - self.best) >= 0.1 or s * value > s * theta[0]
                 self.hits = 1 if better else self.hits + 1
                 self.best = value
                 if self.hits >= 3 and not self.alarm:
