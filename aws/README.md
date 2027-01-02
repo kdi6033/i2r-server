@@ -26,7 +26,7 @@
 
 ### 1. 서버 만들기 (영상 보고 직접, 한 번)
 
-📺 영상: (링크 예정)
+[![유튜브 보기](https://img.shields.io/badge/%EC%9C%A0%ED%8A%9C%EB%B8%8C_%EB%B3%B4%EA%B8%B0-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/S8_YcbvG8OA) [**\[전문가 지식 담은 AI IoT PLC #8\] 어디서나 PLC 원격 제어! Claude 한 문장으로 AWS 서버 구축 · MQTT · MongoDB · PWA 앱 \[김동일\]**](https://youtu.be/S8_YcbvG8OA)
 
 - t3.small, Ubuntu 24.04
 - 스토리지(디스크) **20GiB, gp3** (기본값 8GiB는 기록과 백업이 쌓이면 가득 참)
