@@ -133,17 +133,17 @@ $$J = x^2 + y^2 + z^2 + xy + yz - 4x - 8y - 8z$$
 
 식 3개를 행렬 하나로 묶습니다.
 
-$$\begin{bmatrix} 2 & 1 & 0 \\ 1 & 2 & 1 \\ 0 & 1 & 2 \end{bmatrix} \begin{bmatrix} x \\ y \\ z \end{bmatrix} = \begin{bmatrix} 4 \\ 8 \\ 8 \end{bmatrix}$$
+$$\begin{bmatrix} 2 & 1 & 0 \cr 1 & 2 & 1 \cr 0 & 1 & 2 \end{bmatrix} \begin{bmatrix} x \cr y \cr z \end{bmatrix} = \begin{bmatrix} 4 \cr 8 \cr 8 \end{bmatrix}$$
 
 왼쪽 행렬의 숫자는 점수 `J`를 **두 번 미분한 값**입니다.
 
-$$\begin{bmatrix} \frac{\partial^2 J}{\partial x^2} & \frac{\partial^2 J}{\partial x \partial y} & \frac{\partial^2 J}{\partial x \partial z} \\ \frac{\partial^2 J}{\partial y \partial x} & \frac{\partial^2 J}{\partial y^2} & \frac{\partial^2 J}{\partial y \partial z} \\ \frac{\partial^2 J}{\partial z \partial x} & \frac{\partial^2 J}{\partial z \partial y} & \frac{\partial^2 J}{\partial z^2} \end{bmatrix}$$
+$$\begin{bmatrix} \frac{\partial^2 J}{\partial x^2} & \frac{\partial^2 J}{\partial x \partial y} & \frac{\partial^2 J}{\partial x \partial z} \cr \frac{\partial^2 J}{\partial y \partial x} & \frac{\partial^2 J}{\partial y^2} & \frac{\partial^2 J}{\partial y \partial z} \cr \frac{\partial^2 J}{\partial z \partial x} & \frac{\partial^2 J}{\partial z \partial y} & \frac{\partial^2 J}{\partial z^2} \end{bmatrix}$$
 
 `∂x∂y` 칸은 **x와 y가 서로 얼마나 얽혀 있는지**를 나타냅니다. 여기서는 히터와 팬을 함께 켰을 때 생기는 효과입니다.
 
 왼쪽 행렬의 **역행렬**을 양쪽에 곱하면 답이 나옵니다.
 
-$$\begin{bmatrix} x \\ y \\ z \end{bmatrix} = \begin{bmatrix} 2 & 1 & 0 \\ 1 & 2 & 1 \\ 0 & 1 & 2 \end{bmatrix}^{-1} \begin{bmatrix} 4 \\ 8 \\ 8 \end{bmatrix} = \begin{bmatrix} 1 \\ 2 \\ 3 \end{bmatrix}$$
+$$\begin{bmatrix} x \cr y \cr z \end{bmatrix} = \begin{bmatrix} 2 & 1 & 0 \cr 1 & 2 & 1 \cr 0 & 1 & 2 \end{bmatrix}^{-1} \begin{bmatrix} 4 \cr 8 \cr 8 \end{bmatrix} = \begin{bmatrix} 1 \cr 2 \cr 3 \end{bmatrix}$$
 
 점수가 가장 낮은 곳은 `x = 1, y = 2, z = 3`입니다.
 
@@ -204,7 +204,7 @@ i2r 보드의 온도, 습도, 입력과 출력 접점은 내 아마존 서버의
 
 온도와 습도 기록은 이미 잰 값이라 바꿀 수 없습니다. AI가 찾는 것은 각 칸이 결과에 주는 **영향의 크기**, 곧 **가중치** `W`입니다.
 
-$$Y \approx X\,W$$
+$$Y \approx X W$$
 
 예측과 실제의 차이(오차)를 제곱해 더한 것이 점수입니다. 이 점수의 바닥을 앞에서 배운 두 방법으로 찾습니다.
 
