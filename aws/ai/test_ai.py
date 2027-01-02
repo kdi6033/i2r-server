@@ -117,7 +117,7 @@ class Store:
 
 
 class World:
-    """가짜 방 + 가상 보드 + 지켜보기(Guard). 5초씩 진행한다."""
+    """가짜 방 + 가상 보드 + 서버 제어(Control). 5초씩 진행한다."""
     T0 = 1_800_025_200          # 한국 시각 0시
 
     def __init__(self, a=0.001, b=0.045, lag=3, outside=None, cfg=None, guard=True):
@@ -134,7 +134,8 @@ class World:
         out = outside or (lambda t: 2 + 5 * np.sin((np.asarray(t) - self.T0 - 9 * 3600) / 86400 * 2 * np.pi))
         self.link = Link([self.b])
         self.store = Store([self.cfg], out)
-        self.guard = ai.Guard(ai.load_job("temp"), self.cfg, self.clock.t) if guard else None
+        self.guard = ai.Control(ai.load_job("temp"), self.cfg, self.clock.t) if guard else None
+        self.cmds = []
         self.hist = [0] * int(lag * 12 + 1)
         self.runs, self.rests, self.since = [], [], self.clock.t
         self.prev, self.notes, self.last_rec = 0, [], 0
@@ -167,6 +168,7 @@ class World:
             th = self.store.state(self.cfg["_id"]).get("theta")
             if self.guard and th:
                 for c in self.guard.tick(t, th):
+                    self.cmds.append(c)
                     self.link.send(c)
             self.trace.append(self.room)
 
@@ -195,10 +197,10 @@ def test_main():
     w = World()
     w.go(5 / 60)
     w.link.send({"c": "bs", "o": "insert", "m": CFG["mac"], "ts": "temp", "tr": 1, "tv": 35, "d": 0, "du": 0,
-                 "ps": [{"m": CFG["mac"], "n": 0, "v": 1}]})
+                 "ps": [{"m": CFG["mac"], "n": 3, "v": 0}]})
     user = rules(w.b)[0]
     th = ai.start_job(w.cfg, w.store, w.link, w.clock.t)
-    check("처음 규칙 넣기", th == (19.5, 20.0) and len(w.b.srules) == 3, f"ON {th[0]} OFF {th[1]}")
+    check("제어 시작", th == (19.5, 20.0) and len(w.b.srules) == 1, f"ON {th[0]} OFF {th[1]}, 보드에 규칙을 넣지 않음")
     w.day(1)
     d = w.store.days
     check("첫날 앞부분은 배우기만", not any(x["applied"] for x in d[:3]), d[0]["reason"])
@@ -212,7 +214,7 @@ def test_main():
     check("손실이 줄다가 멈춤", x["losses"][-1] < x["losses"][0] and x["epochs"] < 1000,
           f"{x['epochs']}에포크, {x['losses'][0]:.2e} -> {x['losses'][-1]:.2e}")
     check("1시간 뒤 예측 오차", x["err"] < 0.15, f"{x['err']}°C")
-    check("사용자 규칙은 그대로", user in rules(w.b) and len(w.b.srules) == 3, f"규칙 {len(w.b.srules)}개")
+    check("사용자 규칙은 그대로", user in rules(w.b) and len(w.b.srules) == 1, f"규칙 {len(w.b.srules)}개")
     n_apply = sum(y["applied"] for y in w.store.days)
     check("적용은 하루 한 번", n_apply == 5 and len(w.store.days) == 20, f"20번 배우고 {n_apply}번 적용")
     m = x["metrics"]
@@ -221,6 +223,7 @@ def test_main():
           f"예측 {w.store.days[-5]['sim']['on_min']:.0f}분, 실제 {m['on_min']}분")
     check("최대 30분, 최소 5분 쉬기", max(w.runs) <= 31 and min(w.rests[1:]) >= 5,
           f"가장 긴 켜짐 {max(w.runs):.1f}분, 가장 짧은 쉼 {min(w.rests[1:]):.1f}분")
+    check("켜기에는 늘 3분 이하의 자동 끄기가 붙음", all(0 < c["d"] <= 180 for c in w.cmds if c["v"]), f"명령 {len(w.cmds)}번")
     # 방이 바뀜
     w.a = 0.0015
     w.day(2)
@@ -270,29 +273,95 @@ def test_window():
 
 def test_hold():
     """센서가 켜는 온도 근처에서 오르내려도 30분을 넘기지 않고, 꺼지면 5분 쉬어야 한다"""
-    def worst(guard, old=False):
-        w = World(guard=guard, outside=lambda t: 0.0 * np.asarray(t))
-        if old:                              # 2027-01-02 전에 만든 펌웨어: 규칙이 다시 실행되면 타이머를 처음부터 셈
-            w.b._already_timed = lambda r, now: False
-        w.go(5 / 60)
+    w = World(outside=lambda t: 0.0 * np.asarray(t))
+    w.go(5 / 60)
+    ai.start_job(w.cfg, w.store, w.link, w.clock.t)
+    w.stuck = True
+    for i in range(1200):                    # 1분마다 19.6 <-> 19.4
+        w.b.set_temp(19.6 if i % 2 else 19.4)
+        w.go(1 / 60)
+    check("센서가 흔들려도 30분에 끄고 5분 쉼", 29 <= max(w.runs) <= 30.2 and min(w.rests[1:]) >= 5,
+          f"켜짐 최대 {max(w.runs):.1f}분, 쉼 최소 {min(w.rests[1:]):.1f}분, {len(w.runs)}번")
+
+
+def heating(w):
+    """히터가 켜질 때까지, 그리고 5분 더"""
+    w.go(5 / 60)
+    ai.start_job(w.cfg, w.store, w.link, w.clock.t)
+    for _ in range(600):
+        if w.prev:
+            break
+        w.go(1 / 60)
+    w.go(5 / 60)
+    assert w.prev
+
+
+def test_lost():
+    """서버, 인터넷, 센서, 사람: 어떤 경우에도 히터가 켜진 채로 남지 않아야 한다"""
+    w = World()
+    heating(w)
+    t = w.clock.t
+    w.guard = None
+    w.go(1)
+    off = w.since - t
+    check("서버가 멈추면 보드가 3분 안에 끔", w.b.out[3] == 0 and off <= 180, f"{off:.0f}초")
+    w = World()
+    heating(w)
+    t = w.clock.t
+    w.link.drop = lambda c: True
+    w.go(1)
+    off = w.since - t
+    check("인터넷이 끊기면 보드가 3분 안에 끔", w.b.out[3] == 0 and off <= 180, f"{off:.0f}초")
+    w.link.drop = lambda c: False
+    n = len(w.runs)
+    w.go(3)
+    check("다시 연결되면 이어서 제어", len(w.runs) > n and not w.notes)
+    w = World()                              # 명령 셋 중 하나가 사라짐
+    w.link.drop = lambda c: c["c"] == "so" and w.rng.random() < 0.33
+    heating(w)
+    w.go(24)
+    check("명령의 1/3 이 사라져도 30분을 넘지 않음", max(w.runs) <= 30.2 and min(w.trace[3 * 720:]) > 19.0,
+          f"켜짐 최대 {max(w.runs):.1f}분, 방 {min(w.trace[3 * 720:]):.1f}~{max(w.trace[3 * 720:]):.1f}°C")
+    w = World()
+    heating(w)
+    w.guard = ai.Control(ai.load_job("temp"), w.cfg, w.clock.t)
+    t = w.clock.t
+    w.go(0.05)
+    off = w.since - t
+    w.go(0.2)
+    check("서버 프로그램이 다시 켜지면 한 번 끄고 5분 쉼", off <= 60 and w.prev and w.rests[-1] >= 5,
+          f"{off:.0f}초 뒤 끔, {w.rests[-1]:.1f}분 쉬고 다시 켬")
+    w = World()
+    heating(w)
+    w.go(1 / 60)
+    w.guard.update = lambda *a: None         # 온도가 더 오지 않음
+    t = w.clock.t
+    w.go(0.3)
+    check("온도가 오지 않으면 끔", not w.prev and w.since - t <= 300, f"{w.since - t:.0f}초 뒤 끔")
+    w = World(outside=lambda t: 0.0 * np.asarray(t))
+    w.go(5 / 60)
+    ai.start_job(w.cfg, w.store, w.link, w.clock.t)
+    w.stuck = True
+    w.b.set_temp(19.7)
+    w.go(1 / 60)
+    w.link.send({"c": "so", "m": CFG["mac"], "n": 3, "v": 1})     # 사람이 앱에서 시간 없이 켬
+    w.go(1)
+    check("사람이 켜도 30분에 끔", w.runs and 29 <= max(w.runs) <= 30.7, f"{max(w.runs):.1f}분")
+    w = World()
+    heating(w)
+    ai.stop_job(w.cfg, w.store, w.link)
+    w.go(6)
+    last = ai.run_all(w.store, w.link, w.clock.t, True)[0]
+    check("stop: 끄고, 다시 켜지 않음", not w.prev and len(w.runs) == 1 and not last["applied"])
+    w = World()
+    w.go(5 / 60)
+    w.link.send({"c": "bs", "o": "insert", "m": CFG["mac"], "ts": "temp", "tr": 0, "tv": 18, "d": 0, "du": 0,
+                 "ps": [{"m": CFG["mac"], "n": 3, "v": 1}]})
+    try:
         ai.start_job(w.cfg, w.store, w.link, w.clock.t)
-        w.stuck = True
-        rest, off, prev = [], None, 0
-        for i in range(1200):                # 6분마다 19.6 <-> 19.4, 1분마다 살펴봄
-            w.b.set_temp(19.6 if i // 6 % 2 else 19.4)
-            w.go(1 / 60)
-            if prev and not w.prev:
-                off = w.clock.t
-            if w.prev and not prev and off:
-                rest.append((w.clock.t - off) / 60)
-            prev = w.prev
-        return max(w.runs + [(w.clock.t - w.since) / 60 if w.prev else 0]), min(rest, default=0), len(rest)
-    (alone, rest, n), (both, _, _), (o_alone, _, _), (o_both, _, _) = (
-        worst(False), worst(True), worst(False, True), worst(True, True))
-    check("센서가 흔들려도 보드 혼자 30분에 끔", 25 <= alone <= 31, f"{alone:.1f}분 (예전 펌웨어 {o_alone:.0f}분)")
-    check("꺼지면 5분쯤 쉼", n > 0 and rest >= 4, f"가장 짧게 쉰 시간 {rest:.0f}분, {n}번")
-    check("서버가 함께 지켜봐도 30분에 끔", 25 <= both <= 31, f"{both:.1f}분")
-    check("예전 펌웨어도 서버가 30분에 끔", o_alone > 60 and 25 <= o_both <= 31, f"{o_both:.1f}분")
+        check("보드에 켜는 규칙이 있으면 시작하지 않음", False)
+    except ValueError as e:
+        check("보드에 켜는 규칙이 있으면 시작하지 않음", True, str(e))
 
 
 def test_bad():
@@ -313,11 +382,6 @@ def test_bad():
         check("같은 출력을 두 AI 가 못 씀", False)
     except ValueError as e:
         check("같은 출력을 두 AI 가 못 씀", True, str(e))
-    # 규칙이 안 들어가면 끈다
-    w.go(5 / 60)
-    w.link.drop = lambda c: c.get("o") == "insert"
-    w.b.out[3] = 1
-    check("규칙을 확인 못 하면 출력 끄기", not ai.apply(job, CFG, (19.5, 20.0), w.link) and w.b.out[3] == 0)
     # 하나가 고장 나도 다음으로
     w = World()
     w.store.c = [{**CFG, "_id": "a-broken", "kind": "nothing", "out": 2}, w.cfg]
@@ -351,25 +415,43 @@ def test_weather():
 
 
 def test_mqtt(server):
-    """진짜 MQTT 서버를 거쳐 가상 보드에 규칙을 넣는다 (그룹 이름은 무작위)"""
+    """진짜 MQTT 서버를 거쳐 가상 보드를 켜고, 이어 주기가 끊기면 보드가 끄는지 본다 (그룹 이름은 무작위)"""
     group = "sim-" + "".join(random.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8))
     mac = "02:" + ":".join(f"{random.randrange(256):02X}" for _ in range(5))
     cfg = {**CFG, "mac": mac}
     b = sim_board.VirtualBoard(1, mac, group, server)
-    b.temp = 19.7
+    b.temp = 18.0
     b.start()
     link = ai.MqttLink(server, 1883, None, None, group)
-    try:
-        for _ in range(140):
+    job = ai.load_job("temp")
+    job.LIMITS = {**job.LIMITS, "rest": 0}   # 시험에서는 쉬기를 기다리지 않는다
+    old = ai.LEASE, ai.RENEW, ai.RETRY
+    ai.LEASE, ai.RENEW, ai.RETRY = 6, 2, 1
+    g = ai.Control(job, cfg, real_time.time())
+
+    def run(sec, control=True):
+        end, last = real_time.time() + sec, 0
+        while real_time.time() < end:
             b.tick()
+            now = real_time.time()
+            while not link.box.empty():
+                d = link.box.get_nowait()
+                if "c" not in d and "temp" in d:
+                    g.update(now, d["temp"], d["out"][3], (19.5, 20.0))
+            if control and now - last > 0.5:
+                last = now
+                for c in g.tick(now, (19.5, 20.0)):
+                    link.send(c)
             real_time.sleep(0.05)
-        job = ai.load_job("temp")
-        t = real_time.time()
-        ok1 = ai.apply(job, cfg, (19.5, 20.0), link)
-        ok2 = ai.apply(job, cfg, (19.4, 20.1), link)
-        check(f"MQTT({server})로 규칙 넣고 바꾸기", ok1 and ok2 and len(b.srules) == 2,
-              f"규칙 {[r['tv'] for r in b.srules]}, {real_time.time() - t:.0f}초")
+    try:
+        run(7, False)
+        link.send({"c": "gs", "m": mac})
+        run(12)
+        check(f"MQTT({server})로 켜고 이어 주기 (6초짜리를 12초 동안)", b.out[3] == 1)
+        run(8, False)
+        check("이어 주기가 끊기면 보드가 끔", b.out[3] == 0)
     finally:
+        ai.LEASE, ai.RENEW, ai.RETRY = old
         link.close()
         b.stop()
 
@@ -380,7 +462,7 @@ if __name__ == "__main__":
     else:
         ai.log = lambda *a: None
         t0 = real_time.time()
-        for f in (test_main, test_cold, test_long, test_window, test_hold, test_bad, test_pref, test_weather):
+        for f in (test_main, test_cold, test_long, test_window, test_hold, test_lost, test_bad, test_pref, test_weather):
             f()
         print(f"({real_time.time() - t0:.0f}초)")
     print(f"결과: {sum(RESULT)}/{len(RESULT)} 통과")

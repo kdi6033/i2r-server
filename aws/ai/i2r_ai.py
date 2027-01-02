@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""i2r AI 공통 틀: 기록 -> 학습(에포크) -> 예측 -> 가장 좋은 설정 -> 보드
+"""i2r AI 공통 틀: 기록 -> 학습(에포크) -> 예측 -> 가장 좋은 설정 -> 서버가 직접 제어
 
 제어마다 다른 부분은 jobs/<종류>.py 에 있다 (지금은 temp = 온도/히터). 이 파일은 모든 제어가 같이 쓴다.
 
   python3 i2r_ai.py add 설정.json    제어 더하기 (mac, out, target ...)
-  python3 i2r_ai.py start <제어>     처음 규칙 넣기 (배우기 전 하루 동안 쓸 값)
+  python3 i2r_ai.py start <제어>     제어 시작 (배우기 전 하루 동안은 처음 값으로)
+  python3 i2r_ai.py stop <제어>      제어 멈춤, 출력 끄기 (사람이 직접 켜고 끄려면 먼저 멈춘다)
   python3 i2r_ai.py learn            배우기만 (6:05, 12:05, 18:05, [지금 계산])
-  python3 i2r_ai.py run [--dry]      배우고 보드에 적용 (0:05). --dry 는 계산만
-  python3 i2r_ai.py watch            늘 켜 둠: 5분 쉰 뒤 다시 켜기, 30분 넘으면 끄기, 알림
+  python3 i2r_ai.py run [--dry]      배우고 새 값 적용 (0:05). --dry 는 계산만
+  python3 i2r_ai.py watch            늘 켜 둠: 온도를 보고 켜기/끄기 (제어의 본체)
   python3 i2r_ai.py status           마지막 결과
 
-보드가 규칙(bs)으로 직접 켜고 끈다. 이 프로그램이 멈춰도 보드는 마지막 규칙으로 동작한다.
+켜고 끄는 판단은 서버(watch)가 한다. 보드 펌웨어는 그대로 쓰고 규칙(bs)도 넣지 않는다.
+켤 때는 늘 "3분 뒤 저절로 끄기"(so 의 d)를 붙이고 1분마다 이어 준다.
+서버나 인터넷이 끊기면 이어 주지 못하므로, 보드가 3분 안에 스스로 끈다.
 필요한 것: python3-numpy, python3-pymongo, python3-paho-mqtt. 비밀 값은 찍지 않는다.
 """
 import importlib
@@ -36,6 +39,7 @@ SMOOTH_MIN = 10                      # 센서가 0.1 단위라 10분씩 묶어�
 KEEP_OLD = 0.7                       # 어제 값 70% + 오늘 값 30%
 LEARN_HOURS, APPLY_HOURS = 6, 20     # 배우기, 적용하기에 필요한 기록 (시간)
 FRESH_SEC = 120                      # 마지막 기록이 이보다 오래되면 보드가 꺼진 것으로 봄
+LEASE, RENEW, RETRY = 180, 60, 10      # 켜기 한 번의 길이, 이어 주는 간격, 답이 없을 때 다시 보내기 (초)
 LOCK_PORT = 47811
 MAC_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 
@@ -175,17 +179,13 @@ def simulate(job, cfg, w, lag, cond, on_at, off_at):
     heat = np.zeros(k, bool)
     limited = np.zeros(k, bool)
     on_m, off_m = np.zeros(k), np.full(k, 99.0)
-    wait = np.zeros(k)
     hist = np.zeros((n, k))
     sq, total, switches, hits, outside = (np.zeros(k) for _ in range(5))
     for i in range(n):
-        prev, seen = seen, np.round(v, 1)
+        seen = np.round(v, 1)
         reached = s * seen >= s * off_at
         need = s * seen <= s * on_at
-        wait = np.where(need & (s * prev > s * on_at) & ~heat, lim["rest"] + 1.0, wait)
-        wait = np.maximum(wait - 1, -1)
-        turn_on = ~heat & ~reached & ((wait == 0) | (limited & (off_m >= lim["rest"]))
-                                      | (need & (off_m > 2 * lim["rest"] + 1)))
+        turn_on = ~heat & ~reached & (need | limited) & (off_m >= lim["rest"])
         over = heat & (on_m >= lim["max_on"])
         turn_off = heat & (reached | over)
         limited = (limited | (over & ~reached)) & ~turn_on & ~reached
@@ -245,54 +245,21 @@ def safe_choice(job, cfg, theta, last=None):
     return on, off
 
 
-# ------------------------------------------------------------------ 5. 보드에 넣기
-def is_mine(job, cfg, r):
-    p = (r.get("ps") or [{}])[0]
-    return r.get("ts") == job.FIELD and p.get("n") == cfg["out"] and p.get("m", cfg["mac"]) == cfg["mac"]
-
-
-def rule_cmds(job, cfg, theta):
-    """끄는 규칙을 먼저 넣는다. 켜는 규칙은 5분 기다렸다 켜서(d), 쉬는 시간을 보드도 지킨다."""
-    lim, up = job.LIMITS, 1 if job.SIGN > 0 else 0
-    base = {"c": "bs", "o": "insert", "m": cfg["mac"], "ts": job.FIELD}
-    return [
-        {**base, "tr": up, "tv": theta[1], "d": 0, "du": 0, "ps": [{"m": cfg["mac"], "n": cfg["out"], "v": 0}]},
-        {**base, "tr": 1 - up, "tv": theta[0], "d": lim["rest"] * 60, "du": lim["max_on"] * 60,
-         "ps": [{"m": cfg["mac"], "n": cfg["out"], "v": 1}]},
-    ]
-
-
-def rules_match(job, cfg, theta, rules):
-    def key(r):
-        p = r["ps"][0]
-        return (int(r["tr"]), round(float(r["tv"]), 1), int(r.get("d", 0)), int(r.get("du", 0)), int(p["v"]))
-    return sorted(map(key, rules)) == sorted(map(key, rule_cmds(job, cfg, theta)))
-
-
-def apply(job, cfg, theta, link):
-    """이 출력의 규칙만 바꾼다. 다른 규칙은 그대로 둔다. 넣은 뒤 목록으로 확인한다."""
-    def listed():
-        seen = {}
-        for r in link.ask({"c": "bs", "o": "list", "m": cfg["mac"], "ts": job.FIELD},
+# ------------------------------------------------------------------ 5. 보드에 이미 있는 규칙 확인
+def conflicts(cfg, link):
+    """이 출력을 켜는 센서 규칙이나 시간표가 보드에 있으면 서버 제어와 부딪힌다. 지우지 않고 알려만 준다.
+    끄는 규칙(예: 30도 넘으면 끄기)은 안전에 도움이 되므로 괜찮다."""
+    bad = []
+    for ts, name in (("temp", "온도"), ("humi", "습도")):
+        for d in link.ask({"c": "bs", "o": "list", "m": cfg["mac"], "ts": ts},
                           lambda d: d.get("c") == "bs" and d.get("o") == "list"):
-            seen[r["sI"]] = r
-        return [r for r in seen.values() if is_mine(job, cfg, r)]
-
-    mine = listed()
-    for _ in range(3):
-        if rules_match(job, cfg, theta, mine):
-            return True
-        for r in sorted(mine, key=lambda r: -r["sI"]):    # 번호가 밀릴 수 있어 뒤에서부터 지운다
-            link.send({"c": "bs", "o": "delete", "m": cfg["mac"], "ts": job.FIELD, "sI": r["sI"]})
-            link.pause(0.3)
-        for c in rule_cmds(job, cfg, theta):
-            link.send(c)
-            link.pause(0.3)
-        mine = listed()
-    if rules_match(job, cfg, theta, mine):
-        return True
-    link.send({"c": "so", "m": cfg["mac"], "n": cfg["out"], "v": 0})   # 규칙이 불확실하면 끈다
-    return False
+            p = (d.get("ps") or [{}])[0]
+            if p.get("n") == cfg["out"] and p.get("v") and str(p.get("m", cfg["mac"])).upper() == cfg["mac"]:
+                bad.append(f"{name} 센서 규칙 {d.get('tv')}")
+    if link.ask({"c": "sch", "o": "list", "m": cfg["mac"], "pi": cfg["out"]},
+                lambda d: d.get("c") == "sch" and d.get("o") == "list" and "start" in d):
+        bad.append("시간표")
+    return sorted(set(bad))
 
 
 # ------------------------------------------------------------------ 6. 제어 하나 돌리기
@@ -343,9 +310,9 @@ def run_job(cfg, store, link, now, apply_time, dry=False):
     if have < APPLY_HOURS:
         return {**doc, "reason": f"기록이 {have:.1f}시간입니다 ({APPLY_HOURS}시간부터 적용)"}
     if not rows or now - rows[-1][0] > FRESH_SEC:
-        return {**doc, "reason": "보드가 꺼져 있습니다. 어제 규칙을 그대로 씁니다"}
-    if not apply(job, cfg, theta, link):
-        return {**doc, "reason": "보드에 넣은 규칙을 확인하지 못해 출력을 껐습니다"}
+        return {**doc, "reason": "보드가 꺼져 있습니다. 어제 값을 그대로 씁니다"}
+    if not last or not store.state(cfg["_id"]).get("theta"):     # 배우는 동안 사람이 멈췄을 수도 있다
+        return {**doc, "reason": "제어가 멈춰 있어 적용하지 않습니다 (start 로 시작)"}
     store.set_state(cfg["_id"], w=[float(x) for x in use], theta=list(theta), lag=got["lag"])
     return {**doc, "applied": True, "w_used": [float(x) for x in use],
             "reason": f"ON {theta[0]} / OFF {theta[1]}{job.UNIT} 적용"}
@@ -377,23 +344,31 @@ def run_all(store, link, now, apply_time, dry=False):
 
 
 def start_job(cfg, store, link, now):
-    """배우기 전 하루 동안 쓸 규칙을 넣는다."""
+    """제어를 시작한다. 배우기 전 하루 동안은 처음 값을 쓴다. watch 가 1분 안에 읽어 간다."""
     job = check_config(cfg, store.configs())
     rows = store.records(cfg["mac"], job.FIELD, cfg["out"], now - FRESH_SEC, now + 60)
     if not rows:
         raise ValueError("보드가 꺼져 있습니다")
+    bad = conflicts(cfg, link)
+    if bad:
+        raise ValueError(f"보드에 출력 {cfg['out'] + 1}번을 켜는 {', '.join(bad)} 이(가) 있습니다. 앱에서 지운 뒤 다시 시작하세요")
     theta = safe_choice(job, cfg, job.first_choice(cfg))
-    if not apply(job, cfg, theta, link):
-        raise ValueError("보드에 넣은 규칙을 확인하지 못해 출력을 껐습니다")
     store.set_state(cfg["_id"], theta=list(theta), w=None, started=now)     # started 가 바뀌면 멈춤(알림)도 풀림
     return theta
 
 
-# ------------------------------------------------------------------ 7. 늘 지켜보기 (watch)
-class Guard:
-    """제어 하나를 지켜본다. 보드의 규칙만으로 부족한 것을 서버가 채운다.
-      - 30분 제한에 걸려 꺼졌으면 5분 쉬고 다시 켠다
-      - 예전 펌웨어는 켜는 규칙이 다시 실행되면 30분 타이머가 늘어나므로, 30분을 넘으면 서버가 끈다
+def stop_job(cfg, store, link):
+    """제어를 멈추고 출력을 끈다. 이 명령이 사라져도 이어 주기가 멈춰 3분 안에 꺼진다."""
+    store.set_state(cfg["_id"], theta=None)
+    link.send({"c": "so", "m": cfg["mac"], "n": cfg["out"], "v": 0})
+
+
+# ------------------------------------------------------------------ 7. 켜고 끄기 (watch)
+class Control:
+    """제어 하나를 서버가 직접 켜고 끈다.
+      - 켜는 값까지 내려가면 켜고, 끄는 값에 닿으면 끈다
+      - 켜기는 3분짜리. 1분마다 이어 준다. 이어 주지 못하면 보드가 스스로 끈다
+      - 이어서 30분까지만. 그다음 5분은 반드시 쉰다
       - 제한에 3번 이어서 걸리는 동안 켜는 값에도 못 미치고 나아지지 않으면 끄고 알린다 (사람이 start 로 다시 시작)
     """
     GRACE = 30      # 기록이 늦게 오는 것을 봐 주는 시간 (초)
@@ -402,17 +377,17 @@ class Guard:
         self.job, self.cfg = job, cfg
         self.on = self.value = self.seen = None
         self.since = now
+        self.unsure = False             # 시작할 때 이미 켜져 있었음: 언제 켰는지 모르므로 한 번 끄고 쉰다
         self.limited = self.alarm = False
         self.hits = 0
-        self.best = None                 # 지난번 제한에 걸렸을 때의 값
-        self.sent = -1e9
+        self.best = None                # 지난번 제한에 걸렸을 때의 값
+        self.sent = -1e9                # 마지막으로 보낸 시각
+        self.asked = -1e9               # 이번에 처음 켜라고 한 시각
 
-    def _so(self, v, now):
-        if now - self.sent < 20:         # 같은 명령을 쏟아내지 않는다
-            return []
+    def _so(self, v, now, sec=0):
         self.sent = now
         c = {"c": "so", "m": self.cfg["mac"], "n": self.cfg["out"], "v": v}
-        return [{**c, "d": self.job.LIMITS["max_on"] * 60}] if v else [c]
+        return [{**c, "d": int(sec)}] if v else [c]
 
     def update(self, now, value, on, theta):
         """보드 상태가 올 때마다. 알림 글이 있으면 돌려준다."""
@@ -420,7 +395,7 @@ class Guard:
         reached = s * value >= s * theta[1]
         note = None
         if self.on is None:
-            self.on, self.since = on, now
+            self.on, self.since, self.unsure = on, now, bool(on)
         elif on != self.on:
             if self.on and not reached and now - self.since >= lim["max_on"] * 60 - self.GRACE:
                 self.limited = True
@@ -432,8 +407,12 @@ class Guard:
                     self.alarm = True
                     note = f"{lim['max_on']}분 제한에 3번 이어서 걸렸는데 나아지지 않아 멈췄습니다 (창문, 장치, 센서 확인)"
             elif self.on:
-                self.limited = False     # 목표에 닿았거나 사람이 끔
-            self.on, self.since = on, now
+                self.limited = False     # 목표에 닿았거나, 사람이 끄거나, 연결이 끊겨 보드가 끔
+            # 켜진 시각은 답이 온 때가 아니라 켜라고 한 때부터 센다
+            self.since = self.asked if on and now - self.asked < RENEW else now
+            self.on = on
+            if not on:
+                self.unsure = False
         if reached:
             self.limited, self.hits, self.best, self.alarm = False, 0, None, False
         self.value, self.seen = value, now
@@ -442,19 +421,21 @@ class Guard:
     def tick(self, now, theta):
         """몇 초마다. 보낼 명령 목록을 돌려준다."""
         if self.on is None or now - self.seen > FRESH_SEC:
-            return []
+            return []                        # 온도를 모르면 이어 주지 않는다 -> 보드가 3분 안에 끔
         s, lim, run = self.job.SIGN, self.job.LIMITS, now - self.since
+        reached = s * self.value >= s * theta[1]
+        idle = now - self.sent
         if self.on:
-            return self._so(0, now) if self.alarm or run >= lim["max_on"] * 60 + self.GRACE else []
-        if self.alarm or s * self.value >= s * theta[1]:
+            left = int(lim["max_on"] * 60 - run)
+            if self.unsure or self.alarm or reached or left <= 0:
+                return self._so(0, now) if idle >= RETRY else []
+            return self._so(1, now, min(LEASE, left)) if idle >= RENEW else []
+        if self.alarm or reached or run < lim["rest"] * 60 or idle < RETRY:
             return []
-        rest = lim["rest"] * 60
-        need = s * self.value <= s * theta[0]
-        if self.limited and run >= rest and not (need and run < 2 * rest):
-            self.limited = False
-            return self._so(1, now)
-        if need and run >= 2 * rest + 90:        # 켜는 규칙을 놓쳤을 때 (넣을 때 이미 아래였던 경우)
-            return self._so(1, now)
+        if self.limited or s * self.value <= s * theta[0]:
+            if now - self.asked >= RENEW:
+                self.asked = now
+            return self._so(1, now, LEASE)
         return []
 
 
@@ -585,7 +566,7 @@ class MqttLink:
 
 def watch(store, link):
     guards, cfgs, loaded = {}, {}, 0
-    log("지켜보기 시작")
+    log("제어 시작")
     while True:
         now = time.time()
         if now - loaded > 60:
@@ -593,11 +574,11 @@ def watch(store, link):
             states = {c["_id"]: store.state(c["_id"]) for c in store.configs()}
             cfgs = {c["_id"]: (c, states[c["_id"]].get("theta")) for c in store.configs() if c["_id"] in states}
             for i in list(guards):
-                if i not in cfgs or guards[i].cfg != cfgs[i][0] or guards[i].started != states[i].get("started"):
+                if i not in cfgs or not cfgs[i][1] or guards[i].cfg != cfgs[i][0] or guards[i].started != states[i].get("started"):
                     del guards[i]
             for i, (c, theta) in cfgs.items():
                 if theta and i not in guards:
-                    guards[i] = Guard(load_job(c["kind"]), c, now)
+                    guards[i] = Control(load_job(c["kind"]), c, now)
                     guards[i].started = states[i].get("started")
         try:
             d = link.box.get(timeout=5)
@@ -615,13 +596,14 @@ def watch(store, link):
                     log(i, note)
                     store.save({"job": i, "ts": now, "applied": False, "alarm": True, "reason": note})
             for c in g.tick(now, theta):
-                log(i, "다시 켜기" if c["v"] else "끄기")
+                if not (c["v"] and g.on):        # 이어 주기는 적지 않는다
+                    log(i, "켜기" if c["v"] else "끄기", g.value)
                 link.send(c)
 
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd not in ("add", "start", "learn", "run", "watch", "status"):
+    if cmd not in ("add", "start", "stop", "learn", "run", "watch", "status"):
         sys.exit(__doc__)
     store = MongoStore()
     if cmd == "status":
@@ -641,7 +623,7 @@ def main():
                 k, v = line.strip().split("=", 1)
                 env[k.strip()] = v.strip().strip('"')
     lock = None
-    if cmd != "watch":                   # 학습은 한 번에 하나만
+    if cmd not in ("watch", "stop"):     # 학습은 한 번에 하나만
         lock = socket.socket()
         try:
             lock.bind(("127.0.0.1", LOCK_PORT))
@@ -651,9 +633,13 @@ def main():
     try:
         if cmd == "watch":
             watch(store, link)
-        elif cmd == "start":
+        elif cmd in ("start", "stop"):
             cfg = next((c for c in store.configs() if c["_id"] == sys.argv[2]), None) or sys.exit("그런 제어가 없습니다")
-            print("처음 규칙:", start_job(cfg, store, link, time.time()))
+            if cmd == "stop":
+                stop_job(cfg, store, link)
+                link.pause(1)
+                return print("멈추고 껐습니다:", cfg["_id"])
+            print("제어 시작 (ON, OFF):", start_job(cfg, store, link, time.time()))
         else:
             run_all(store, link, time.time(), cmd == "run", "--dry" in sys.argv)
     finally:

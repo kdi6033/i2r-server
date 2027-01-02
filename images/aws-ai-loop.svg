@@ -9,7 +9,7 @@
   </defs>
 
   <rect x="0" y="0" width="1000" height="600" rx="24" fill="#f8fafc"/>
-  <text x="500" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#1e293b">내 아마존 AI 서버: 매일 스스로 배우고 보드를 바꿉니다</text>
+  <text x="500" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#1e293b">내 아마존 AI 서버: 매일 스스로 배우고 제어합니다</text>
 
   <!-- 사람 -->
   <g filter="url(#sh)"><rect x="30" y="70" width="240" height="150" rx="20" fill="#ffffff" stroke="#e2e8f0"/></g>
@@ -31,7 +31,7 @@
     <text x="50" y="362">OFF 온도 위로 → 릴레이 끄기</text>
   </g>
   <rect x="46" y="374" width="208" height="24" rx="8" fill="#dcfce7"/>
-  <text x="150" y="391" text-anchor="middle" font-size="11.5" fill="#15803d">서버가 멈춰도 보드는 혼자 동작</text>
+  <text x="150" y="391" text-anchor="middle" font-size="11.5" fill="#15803d">서버가 멈추면 3분 안에 끔</text>
 
   <!-- 2 MongoDB -->
   <g filter="url(#sh)"><rect x="380" y="270" width="240" height="140" rx="20" fill="#ffffff" stroke="#e2e8f0"/></g>
@@ -74,7 +74,7 @@
   <!-- AI → 보드 (아래로 돌아옴) -->
   <path d="M850,412 V470 H150 V414" stroke="#1d4ed8" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
   <rect x="330" y="454" width="340" height="32" rx="16" fill="#ffffff" stroke="#bfdbfe"/>
-  <text x="500" y="475" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">4  매일 0시 5분에 한 번, 보드 규칙(bs)에 자동 적용</text>
+  <text x="500" y="475" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">4  매일 0시 5분에 한 번 새 값 적용, 서버가 켜고 끔</text>
 
   <!-- 아래: 앱 AI 탭 -->
   <rect x="30" y="508" width="940" height="70" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
