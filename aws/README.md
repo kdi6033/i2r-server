@@ -169,6 +169,8 @@ MongoDB는 보안 때문에 바깥(27017)에서 바로 접속되지 않습니다
 
 ## 내 아마존 AI 서버 (만드는 중)
 
+[![유튜브 보기](https://img.shields.io/badge/%EC%9C%A0%ED%8A%9C%EB%B8%8C_%EB%B3%B4%EA%B8%B0-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/UlsdR9IfIes) [**\[전문가 지식 담은 AI IoT PLC #9\] 스스로 배우는 AI 히터 제어! 틀린 짐작이 정답으로 수렴하는 과정 · 시뮬레이션 \[김동일\]**](https://youtu.be/UlsdR9IfIes)
+
 📖 **먼저 읽기: [AI의 기본 원리](AI-basics.md)** (AI가 배우고 예측하는 방법을 그래프로 쉽게 설명)
 
 > 📝 설계가 끝나 곧 만들 예정입니다. 자세한 설계는 [AI.md](AI.md)에 있습니다.
