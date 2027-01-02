@@ -258,6 +258,27 @@ def run(p):
             j = p.wait(lambda j: "temp" in j and "out" in j)
             check("bs 보정 (cali v=25) → 상태의 온도가 25.0", j is not None and abs(j["temp"] - 25.0) < 0.15,
                   f"보정 전 {before}")
+
+            # 켜져 있는 동안 기준을 다시 넘어도 끄는 시각이 뒤로 밀리지 않아야 한다 (6초 규칙, 4초쯤에 다시 넘음)
+            def cali(v):
+                p.send({"c": "bs", "o": "cali", "m": p.mac, "ts": "temp", "v": v})
+
+            p.send({"c": "so", "m": p.mac, "n": 0, "v": 0})
+            p.send({"c": "bs", "o": "insert", "m": p.mac, "ts": "temp", "tr": 1, "tv": 30, "d": 0, "du": 6,
+                    "ps": [{"m": p.mac, "n": 0, "v": 1}]})
+            time.sleep(1)
+            cali(35.0)
+            on = p.wait(lambda j: "out" in j and j["out"][0] == 1)
+            t0 = time.time()
+            time.sleep(2.5)
+            cali(25.0)
+            time.sleep(1.5)
+            cali(35.0)
+            off = p.wait(lambda j: "out" in j and j["out"][0] == 0, sec=10)
+            sec = time.time() - t0
+            check("bs du=6 → 켜진 동안 다시 넘어도 6초에 꺼짐", on is not None and off is not None and sec < 8.5,
+                  f"{sec:.1f}초")
+            p.send({"c": "bs", "o": "deleteAll", "m": p.mac, "ts": "temp"})
             p.send({"c": "bs", "o": "cali", "m": p.mac, "ts": "temp", "v": before})   # 되돌리기
             p.wait(lambda j: "temp" in j and "out" in j)
     else:

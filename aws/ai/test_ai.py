@@ -269,18 +269,30 @@ def test_window():
 
 
 def test_hold():
-    """센서가 켜는 온도 근처에서 오르내림: 보드 타이머가 다시 세어져도 30분을 넘기지 않아야 한다"""
-    def worst(guard):
+    """센서가 켜는 온도 근처에서 오르내려도 30분을 넘기지 않고, 꺼지면 5분 쉬어야 한다"""
+    def worst(guard, old=False):
         w = World(guard=guard, outside=lambda t: 0.0 * np.asarray(t))
+        if old:                              # 2027-01-02 전에 만든 펌웨어: 규칙이 다시 실행되면 타이머를 처음부터 셈
+            w.b._already_timed = lambda r, now: False
         w.go(5 / 60)
         ai.start_job(w.cfg, w.store, w.link, w.clock.t)
         w.stuck = True
-        for i in range(200):                 # 6분마다 19.6 <-> 19.4
-            w.b.set_temp(19.6 if i % 2 else 19.4)
-            w.go(0.1)
-        return max(w.runs + [(w.clock.t - w.since) / 60 if w.prev else 0])
-    alone, both = worst(False), worst(True)
-    check("센서가 흔들려도 서버가 30분에 끔", both <= 31, f"보드만 {alone:.0f}분, 서버가 지켜보면 {both:.1f}분")
+        rest, off, prev = [], None, 0
+        for i in range(1200):                # 6분마다 19.6 <-> 19.4, 1분마다 살펴봄
+            w.b.set_temp(19.6 if i // 6 % 2 else 19.4)
+            w.go(1 / 60)
+            if prev and not w.prev:
+                off = w.clock.t
+            if w.prev and not prev and off:
+                rest.append((w.clock.t - off) / 60)
+            prev = w.prev
+        return max(w.runs + [(w.clock.t - w.since) / 60 if w.prev else 0]), min(rest, default=0), len(rest)
+    (alone, rest, n), (both, _, _), (o_alone, _, _), (o_both, _, _) = (
+        worst(False), worst(True), worst(False, True), worst(True, True))
+    check("센서가 흔들려도 보드 혼자 30분에 끔", 25 <= alone <= 31, f"{alone:.1f}분 (예전 펌웨어 {o_alone:.0f}분)")
+    check("꺼지면 5분쯤 쉼", n > 0 and rest >= 4, f"가장 짧게 쉰 시간 {rest:.0f}분, {n}번")
+    check("서버가 함께 지켜봐도 30분에 끔", 25 <= both <= 31, f"{both:.1f}분")
+    check("예전 펌웨어도 서버가 30분에 끔", o_alone > 60 and 25 <= o_both <= 31, f"{o_both:.1f}분")
 
 
 def test_bad():

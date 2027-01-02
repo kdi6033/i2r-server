@@ -527,16 +527,23 @@ class VirtualBoard:
         return {"c": "bs", "o": "list", "m": self.mac, "ts": r["ts"], "tr": r["tr"], "tv": r["tv"],
                 "du": r["du"], "d": r["d"], "sI": r["sI"], "ps": [{"m": r["m"], "n": r["n"], "v": r["v"]}]}
 
+    def _already_timed(self, r, now):
+        """이미 켜져 있고 동작 시간 안에 꺼질 예정이면 True. 센서 규칙은 끄는 시각을 뒤로 미루지 않는다."""
+        if r["m"] != self.mac or not r["v"] or not r["du"] or r["n"] >= self.ports or not self.out[r["n"]]:
+            return False
+        return 0 < self.off_at[r["n"]] - now <= r["du"]
+
     def _run_sensor_rules(self, now):
         """센서 규칙: 값이 기준을 넘는 순간만 실행한다 (lock을 잡은 채로 부름)."""
         for r in self.srules:
             if r["due"] and now >= r["due"]:
                 r["due"] = 0.0
-                self._fire_sensor_rule(r)
+                if not self._already_timed(r, now):
+                    self._fire_sensor_rule(r)
             cur = self.sensor_value(r["ts"])
             up = r["tr"] and r["last"] < r["tv"] <= cur
             down = not r["tr"] and r["last"] > r["tv"] >= cur
-            if up or down:
+            if (up or down) and not self._already_timed(r, now):
                 if r["d"]:
                     r["due"] = now + r["d"]      # 기다리는 중에 다시 넘으면 처음부터 센다
                 else:
